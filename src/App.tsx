@@ -115,6 +115,9 @@ export default function App() {
   const [showPaymentsModal, setShowPaymentsModal] = useState(false)
   const [showSignatureModal, setShowSignatureModal] = useState(false)
   const [showPdfErrorModal, setShowPdfErrorModal] = useState(false)
+  const [showPdfSuccessModal, setShowPdfSuccessModal] = useState(false)
+  const [downloadUrl, setDownloadUrl] = useState('')
+  const [downloadName, setDownloadName] = useState('')
   const [signatureDraft, setSignatureDraft] = useState('')
   const [error, setError] = useState('')
   function showPdfError(message: string) { setError(message); setShowPdfErrorModal(true) }
@@ -304,7 +307,18 @@ export default function App() {
     }
     pdf.setFontSize(8); pdf.setTextColor(120); pdf.text('Documento generado localmente · by Ángel Tepetitla', left, 288)
     if (stage === 'contract') savePendingSnapshot()
-    pdf.save(safePart(item.name) + '-' + safePart(contract.client) + '-' + dateFile(contract.startAt.slice(0, 10)) + (stage === 'delivery' ? '-entrega' : '') + '.pdf')
+    const fileName = safePart(item.name) + '-' + safePart(contract.client) + '-' + dateFile(contract.startAt.slice(0, 10)) + (stage === 'delivery' ? '-entrega' : '') + '.pdf'
+    const fileBlob = pdf.output('blob')
+    const fileUrl = URL.createObjectURL(fileBlob)
+    const downloadLink = document.createElement('a')
+    downloadLink.href = fileUrl
+    downloadLink.download = fileName
+    document.body.appendChild(downloadLink)
+    downloadLink.click()
+    downloadLink.remove()
+    setDownloadUrl(oldUrl => { if (oldUrl) URL.revokeObjectURL(oldUrl); return fileUrl })
+    setDownloadName(fileName)
+    setShowPdfSuccessModal(true)
     setSaved(true)
     } catch { showPdfError('No se pudo generar el PDF. Inténtalo nuevamente.') }
     finally { setGenerating(false) }
@@ -391,6 +405,7 @@ export default function App() {
         {generating && <div className="download-status"><span className="spinner"/> Preparando y descargando PDF…</div>}
         {saved && !generating && <div className="success-message"><CheckCircle2 size={18}/> PDF generado. Revisa tus descargas.</div>}
       </section>}
+      {showPdfSuccessModal && <div className="modal-backdrop" role="presentation" onClick={event => { if (event.target === event.currentTarget) setShowPdfSuccessModal(false) }}><section className="modal-card pdf-success-modal" role="dialog" aria-modal="true" aria-labelledby="pdf-success-title"><div className="pdf-success-icon"><CheckCircle2 size={27}/></div><div className="modal-heading pdf-success-heading"><div><h2 id="pdf-success-title">¡PDF descargado!</h2><p>El archivo se envió a las descargas de tu dispositivo.</p></div><button className="modal-close" onClick={() => setShowPdfSuccessModal(false)} aria-label="Cerrar">×</button></div><div className="download-file-name"><FileText size={18}/><span>{downloadName}</span></div><p className="pdf-success-hint">Si no lo encuentras, revisa la carpeta <strong>Descargas</strong> de tu celular o navegador.</p><div className="modal-actions pdf-success-actions"><a className="secondary-button" href={downloadUrl} target="_blank" rel="noopener noreferrer">Abrir PDF</a><a className="primary-button" href={downloadUrl} download={downloadName}><Download size={16}/> Descargar otra vez</a></div></section></div>}
       {showPdfErrorModal && <div className="modal-backdrop" role="presentation" onClick={event => { if (event.target === event.currentTarget) { setShowPdfErrorModal(false); setError('') } }}><section className="modal-card pdf-error-modal" role="alertdialog" aria-modal="true" aria-labelledby="pdf-error-title"><div className="modal-heading"><div><h2 id="pdf-error-title">No se pudo generar el PDF</h2><p>Revisa lo siguiente antes de volver a intentarlo.</p></div><button className="modal-close" onClick={() => { setShowPdfErrorModal(false); setError('') }} aria-label="Cerrar">×</button></div><p className="pdf-error-message">{error}</p><div className="modal-actions"><button type="button" className="primary-button" onClick={() => { setShowPdfErrorModal(false); setError('') }}>Entendido</button></div></section></div>}
       {showSignatureModal && <div className="modal-backdrop" role="presentation" onClick={event => { if (event.target === event.currentTarget) setShowSignatureModal(false) }}><section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="signature-modal-title"><div className="modal-heading"><div><h2 id="signature-modal-title">Firma de recepción</h2><p>Solicita al cliente que firme dentro del recuadro.</p></div><button className="modal-close" onClick={() => setShowSignatureModal(false)} aria-label="Cerrar">×</button></div><SignaturePad value={signatureDraft} onChange={setSignatureDraft} label="Firma del cliente al recibir el inflable"/><div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setShowSignatureModal(false)}>Cancelar</button><button type="button" className="primary-button" onClick={() => { update('deliverySignature', signatureDraft); setShowSignatureModal(false) }} disabled={!signatureDraft}>Guardar firma</button></div></section></div>}
       {showPaymentsModal && <div className="modal-backdrop" role="presentation" onClick={event => { if (event.target === event.currentTarget) setShowPaymentsModal(false) }}><section className="modal-card payments-modal" role="dialog" aria-modal="true" aria-labelledby="payments-modal-title"><div className="modal-heading"><div><h2 id="payments-modal-title">Administrar pagos</h2><p>Agrega o corrige los abonos que ya recibiste.</p></div><button className="modal-close" onClick={() => setShowPaymentsModal(false)} aria-label="Cerrar">×</button></div><div className="payment-list">{contract.payments.map((payment, index) => <div className="payment-card" key={payment.id}><div className="payment-heading"><strong>Abono {index + 1}</strong><button className="delete-button" onClick={() => update('payments', contract.payments.filter(item => item.id !== payment.id))} aria-label="Eliminar pago"><Trash2 size={16}/></button></div><div className="form-grid"><label>Importe (MXN)<input type="number" min="0" step="0.01" value={payment.amount} onChange={e => updatePayment(payment.id, 'amount', e.target.value)} placeholder="0.00"/></label><label>Fecha<input type="date" value={payment.date} onChange={e => updatePayment(payment.id, 'date', e.target.value)}/></label><label>Forma de pago<select value={payment.method} onChange={e => updatePayment(payment.id, 'method', e.target.value)}><option>Efectivo</option><option>Transferencia</option><option>Depósito</option><option>Tarjeta</option><option>Otro</option></select></label><label>Referencia (opcional)<input value={payment.reference} onChange={e => updatePayment(payment.id, 'reference', e.target.value)} placeholder="Folio o nota"/></label></div></div>)}<button className="secondary-button" onClick={addPayment}><Plus size={16}/> Agregar abono</button></div><div className="balance-card"><div><span>Total</span><strong>{currency(total)}</strong></div><div><span>Pagado</span><strong>{currency(paid)}</strong></div><div><span>Saldo pendiente</span><strong className={balance > 0 ? 'balance-due' : 'balance-clear'}>{currency(balance)}</strong></div></div><div className="modal-actions"><button className="primary-button" onClick={() => setShowPaymentsModal(false)}>Listo</button></div></section></div>}
