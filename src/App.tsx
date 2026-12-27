@@ -1,14 +1,26 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, PointerEvent } from 'react'
 import { jsPDF } from 'jspdf'
-import { FileText, ImagePlus, Plus, Trash2, Waves, Download, ChevronRight, ArrowLeft, Camera, Eraser, CheckCircle2 } from 'lucide-react'
+import { FileText, ImagePlus, Plus, Trash2, Waves, Download, ChevronRight, Camera, Eraser, CheckCircle2, Building2, Wallet, Truck, ShieldCheck } from 'lucide-react'
 
 type Inflatable = { id: string; name: string; photo?: string }
-type SavedDraft = { inflatables: Inflatable[] }
-type ContractDraft = { selected: string; client: string; date: string; address: string; accessories: string; notes: string; ineFront: string; ineBack: string; signature: string }
+type BusinessProfile = { name: string; logo: string }
+type Payment = { id: string; amount: string; date: string; method: string; reference: string }
+type ContractDraft = {
+  selected: string; client: string; phone: string; identification: string; date: string; startTime: string; endTime: string
+  address: string; accessories: string; notes: string; total: string; additionalHourRate: string; freight: string
+  payments: Payment[]; deliveryConfirmed: boolean; deliveredAccessories: string; deliveryNotes: string
+  ineFront: string; ineBack: string; signature: string; deliverySignature: string
+}
 const DB_NAME = 'inflatepe-local'
 const STORE = 'workspace'
-
+const today = () => new Date().toISOString().slice(0, 10)
+const emptyContract = (): ContractDraft => ({
+  selected: '', client: '', phone: '', identification: '', date: today(), startTime: '', endTime: '',
+  address: '', accessories: '', notes: '', total: '', additionalHourRate: '', freight: '',
+  payments: [], deliveryConfirmed: false, deliveredAccessories: '', deliveryNotes: '',
+  ineFront: '', ineBack: '', signature: '', deliverySignature: ''
+})
 function openDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, 1)
@@ -17,36 +29,19 @@ function openDatabase(): Promise<IDBDatabase> {
     request.onerror = () => reject(request.error)
   })
 }
-async function readInflatables(): Promise<Inflatable[]> {
+async function readValue<T>(key: string): Promise<T | undefined> {
   const db = await openDatabase()
   return new Promise((resolve, reject) => {
-    const request = db.transaction(STORE, 'readonly').objectStore(STORE).get('inflatables')
-    request.onsuccess = () => resolve((request.result as SavedDraft | undefined)?.inflatables ?? [])
+    const request = db.transaction(STORE, 'readonly').objectStore(STORE).get(key)
+    request.onsuccess = () => resolve(request.result as T | undefined)
     request.onerror = () => reject(request.error)
   })
 }
-async function readContractDraft(): Promise<ContractDraft | undefined> {
-  const db = await openDatabase()
-  return new Promise((resolve, reject) => {
-    const request = db.transaction(STORE, 'readonly').objectStore(STORE).get('contract')
-    request.onsuccess = () => resolve(request.result as ContractDraft | undefined)
-    request.onerror = () => reject(request.error)
-  })
-}
-async function writeContractDraft(draft: ContractDraft) {
+async function writeValue(key: string, value: unknown) {
   const db = await openDatabase()
   return new Promise<void>((resolve, reject) => {
     const tx = db.transaction(STORE, 'readwrite')
-    tx.objectStore(STORE).put(draft, 'contract')
-    tx.oncomplete = () => resolve()
-    tx.onerror = () => reject(tx.error)
-  })
-}
-async function writeInflatables(items: Inflatable[]) {
-  const db = await openDatabase()
-  return new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(STORE, 'readwrite')
-    tx.objectStore(STORE).put({ inflatables: items }, 'inflatables')
+    tx.objectStore(STORE).put(value, key)
     tx.oncomplete = () => resolve()
     tx.onerror = () => reject(tx.error)
   })
@@ -60,88 +55,79 @@ function readImage(file: File): Promise<string> {
   })
 }
 function compressImage(data: string, maxWidth = 1600): Promise<string> {
-  return new Promise(resolve => {
+  return new Promise((resolve, reject) => {
     const image = new window.Image()
     image.onload = () => {
       const scale = Math.min(1, maxWidth / image.width)
       const canvas = document.createElement('canvas')
-      canvas.width = Math.round(image.width * scale)
-      canvas.height = Math.round(image.height * scale)
+      canvas.width = Math.round(image.width * scale); canvas.height = Math.round(image.height * scale)
       canvas.getContext('2d')?.drawImage(image, 0, 0, canvas.width, canvas.height)
       resolve(canvas.toDataURL('image/jpeg', 0.82))
     }
+    image.onerror = reject
     image.src = data
   })
 }
-function SignaturePad({ onChange }: { onChange: (value: string) => void }) {
+function SignaturePad({ value, onChange, label }: { value: string; onChange: (value: string) => void; label: string }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const drawing = useRef(false)
+  useEffect(() => {
+    const canvas = canvasRef.current
+    if (!canvas || !value) return
+    const image = new Image()
+    image.onload = () => canvas.getContext('2d')?.drawImage(image, 0, 0, canvas.width, canvas.height)
+    image.src = value
+  }, [value])
   const point = (event: PointerEvent<HTMLCanvasElement>) => {
-    const canvas = canvasRef.current!
-    const rect = canvas.getBoundingClientRect()
+    const canvas = canvasRef.current!, rect = canvas.getBoundingClientRect()
     return { x: (event.clientX - rect.left) * canvas.width / rect.width, y: (event.clientY - rect.top) * canvas.height / rect.height }
   }
-  const start = (event: React.PointerEvent<HTMLCanvasElement>) => {
+  const start = (event: PointerEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current!
-    canvas.setPointerCapture(event.pointerId)
-    drawing.current = true
-    const p = point(event)
-    const ctx = canvas.getContext('2d')!
-    ctx.beginPath(); ctx.moveTo(p.x, p.y)
+    canvas.setPointerCapture(event.pointerId); drawing.current = true
+    const p = point(event); canvas.getContext('2d')!.beginPath(); canvas.getContext('2d')!.moveTo(p.x, p.y)
   }
-  const move = (event: React.PointerEvent<HTMLCanvasElement>) => {
+  const move = (event: PointerEvent<HTMLCanvasElement>) => {
     if (!drawing.current) return
-    const p = point(event)
-    const ctx = canvasRef.current!.getContext('2d')!
-    ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.strokeStyle = '#173b63'
-    ctx.lineTo(p.x, p.y); ctx.stroke()
+    const p = point(event), ctx = canvasRef.current!.getContext('2d')!
+    ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.strokeStyle = '#173b63'; ctx.lineTo(p.x, p.y); ctx.stroke()
   }
-  const finish = () => {
-    if (!drawing.current) return
-    drawing.current = false
-    onChange(canvasRef.current!.toDataURL('image/png'))
-  }
-  const clear = () => {
-    const canvas = canvasRef.current!
-    canvas.getContext('2d')!.clearRect(0, 0, canvas.width, canvas.height)
-    onChange('')
-  }
-  return <div className="signature-wrap"><canvas ref={canvasRef} width={900} height={230} onPointerDown={start} onPointerMove={move} onPointerUp={finish} onPointerCancel={finish} /><button type="button" className="quiet-button" onClick={clear}><Eraser size={15}/> Limpiar firma</button></div>
+  const finish = () => { if (drawing.current) { drawing.current = false; onChange(canvasRef.current!.toDataURL('image/png')) } }
+  const clear = () => { const c = canvasRef.current!; c.getContext('2d')!.clearRect(0, 0, c.width, c.height); onChange('') }
+  return <div className="signature-wrap"><strong className="signature-label">{label}</strong><canvas ref={canvasRef} width={900} height={230} onPointerDown={start} onPointerMove={move} onPointerUp={finish} onPointerCancel={finish}/><button type="button" className="quiet-button" onClick={clear}><Eraser size={15}/> Limpiar firma</button></div>
 }
+const money = (value: string) => Math.max(0, Number(value) || 0)
+const currency = (value: number) => value.toLocaleString('es-MX', { style: 'currency', currency: 'MXN' })
+const safePart = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'sin-dato'
+const dateFile = (value: string) => value ? value.slice(8, 10) + value.slice(5, 7) + value.slice(0, 4) : 'sin-fecha'
+const dateText = (value: string) => value ? new Date(value + 'T12:00:00').toLocaleDateString('es-MX') : 'No especificada'
 
 export default function App() {
-  const [page, setPage] = useState<'inflatables' | 'contract'>('inflatables')
+  const [page, setPage] = useState<'home' | 'inflatables' | 'contract'>('home')
   const [inflatables, setInflatables] = useState<Inflatable[]>([])
+  const [business, setBusiness] = useState<BusinessProfile>({ name: '', logo: '' })
   const [name, setName] = useState('')
   const [photo, setPhoto] = useState('')
-  const [selected, setSelected] = useState('')
-  const [client, setClient] = useState('')
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10))
-  const [address, setAddress] = useState('')
-  const [accessories, setAccessories] = useState('')
-  const [notes, setNotes] = useState('')
-  const [ineFront, setIneFront] = useState('')
-  const [ineBack, setIneBack] = useState('')
-  const [signature, setSignature] = useState('')
+  const [contract, setContract] = useState<ContractDraft>(emptyContract())
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState('')
-  const [draftLoaded, setDraftLoaded] = useState(false)
+  const [loaded, setLoaded] = useState(false)
+  const update = <K extends keyof ContractDraft>(key: K, value: ContractDraft[K]) => { setContract(old => ({ ...old, [key]: value })); setSaved(false) }
 
   useEffect(() => {
-    Promise.all([readInflatables(), readContractDraft()]).then(([items, draft]) => {
-      setInflatables(items)
-      if (draft) { setSelected(draft.selected); setClient(draft.client); setDate(draft.date); setAddress(draft.address); setAccessories(draft.accessories); setNotes(draft.notes); setIneFront(draft.ineFront); setIneBack(draft.ineBack); setSignature(draft.signature) }
-      setDraftLoaded(true)
-    }).catch(() => setError('No se pudo abrir el almacenamiento local.'))
+    Promise.all([readValue<{ inflatables: Inflatable[] }>('inflatables'), readValue<ContractDraft>('contract'), readValue<BusinessProfile>('business')])
+      .then(([items, draft, profile]) => {
+        setInflatables(items?.inflatables ?? [])
+        if (draft) setContract({ ...emptyContract(), ...draft, payments: draft.payments ?? [] })
+        if (profile) setBusiness(profile)
+        setLoaded(true)
+      }).catch(() => setError('No se pudo abrir el almacenamiento local.'))
   }, [])
-  useEffect(() => {
-    if (!draftLoaded) return
-    const draft: ContractDraft = { selected, client, date, address, accessories, notes, ineFront, ineBack, signature }
-    writeContractDraft(draft).catch(() => setError('No se pudo guardar el borrador local.'))
-  }, [draftLoaded, selected, client, date, address, accessories, notes, ineFront, ineBack, signature])
+  useEffect(() => { if (loaded) writeValue('contract', contract).catch(() => setError('No se pudo guardar el contrato local.')) }, [loaded, contract])
+  useEffect(() => { if (loaded) writeValue('business', business).catch(() => setError('No se pudo guardar el perfil del negocio.')) }, [loaded, business])
   async function persist(items: Inflatable[]) {
     setInflatables(items)
-    try { await writeInflatables(items) } catch { setError('No se pudo guardar. Revisa el espacio disponible en tu dispositivo.') }
+    try { await writeValue('inflatables', { inflatables: items }) } catch { setError('No se pudo guardar. Revisa el espacio disponible en tu dispositivo.') }
   }
   async function addInflatable(event: FormEvent) {
     event.preventDefault()
@@ -149,96 +135,174 @@ export default function App() {
     await persist([...inflatables, { id: crypto.randomUUID(), name: name.trim(), photo }])
     setName(''); setPhoto('')
   }
-  async function choosePhoto(file?: File) {
+  async function chooseImage(file: File | undefined, setter: (value: string) => void, width = 1600) {
     if (!file) return
-    setPhoto(await compressImage(await readImage(file), 1200))
+    try { setter(await compressImage(await readImage(file), width)) } catch { setError('No se pudo procesar la imagen seleccionada.') }
   }
-  async function chooseIne(file: File | undefined, setter: (value: string) => void) {
-    if (file) setter(await compressImage(await readImage(file), 1600))
+  const total = money(contract.total) + money(contract.freight)
+  const paid = contract.payments.reduce((sum, payment) => sum + money(payment.amount), 0)
+  const balance = total - paid
+  function addPayment() {
+    update('payments', [...contract.payments, { id: crypto.randomUUID(), amount: '', date: today(), method: 'Efectivo', reference: '' }])
   }
-  function resetContract() {
-    setClient(''); setAddress(''); setAccessories(''); setNotes('')
-    setIneFront(''); setIneBack(''); setSignature(''); setSaved(false)
+  function updatePayment(id: string, field: keyof Payment, value: string) {
+    update('payments', contract.payments.map(payment => payment.id === id ? { ...payment, [field]: value } : payment))
   }
-  async function generatePdf() {
-    const item = inflatables.find(value => value.id === selected)
-    if (!item || !client.trim()) { setError('Selecciona un inflable y escribe el nombre del cliente.'); return }
+  function resetContract() { if (confirm('¿Limpiar los datos del contrato actual?')) { setContract(emptyContract()); setSaved(false) } }
+
+  function generatePdf(stage: 'contract' | 'delivery') {
+    const item = inflatables.find(value => value.id === contract.selected)
+    if (!item || !contract.client.trim() || !contract.total.trim()) { setError('Selecciona un inflable e indica el cliente y el precio total.'); return }
+    if (paid > total) { setError('Los pagos registrados superan el total del servicio. Revisa los importes.'); return }
     setError('')
     const pdf = new jsPDF({ unit: 'mm', format: 'a4' })
-    const pageWidth = 210
-    pdf.setFillColor(239, 246, 253); pdf.rect(0, 0, pageWidth, 34, 'F')
-    pdf.setTextColor(31, 75, 120); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(19)
-    pdf.text('CONSTANCIA DE ENTREGA DE INFLABLE', 15, 19)
-    pdf.setFont('helvetica', 'normal'); pdf.setFontSize(9); pdf.text('InflaTEpe Local · Registro de entrega', 15, 27)
-    let y = 47
-    pdf.setTextColor(40, 52, 68); pdf.setFontSize(11)
-    const line = (label: string, value: string) => { pdf.setFont('helvetica', 'bold'); pdf.text(label, 15, y); pdf.setFont('helvetica', 'normal'); const lines = pdf.splitTextToSize(value || 'No especificado', 125); pdf.text(lines, 65, y); y += Math.max(8, lines.length * 5) }
-    line('Cliente:', client); line('Fecha:', date); line('Domicilio:', address); line('Inflable entregado:', item.name); line('Accesorios que se dejan:', accessories); line('Observaciones:', notes)
-    if (item.photo) { pdf.setFont('helvetica', 'bold'); pdf.text('Fotografía del inflable:', 15, y); y += 4; pdf.addImage(item.photo, 'JPEG', 15, y, 65, 43, undefined, 'FAST'); y += 49 }
-    if (ineFront || ineBack) {
-      if (y > 190) { pdf.addPage(); y = 20 }
-      pdf.setFont('helvetica', 'bold'); pdf.text('Identificación (INE)', 15, y); y += 5
-      if (ineFront) { pdf.setFont('helvetica', 'normal'); pdf.text('Frente', 15, y + 4); pdf.addImage(ineFront, 'JPEG', 15, y + 7, 82, 52, undefined, 'FAST') }
-      if (ineBack) { pdf.setFont('helvetica', 'normal'); pdf.text('Reverso', 110, y + 4); pdf.addImage(ineBack, 'JPEG', 110, y + 7, 82, 52, undefined, 'FAST') }
-      y += 65
+    const left = 15, right = 195
+    let y = 18
+    const ensure = (height: number) => { if (y + height > 278) { pdf.addPage(); y = 18; header(true) } }
+    const header = (continued = false) => {
+      pdf.setFillColor(235, 244, 253); pdf.rect(0, 0, 210, 35, 'F')
+      if (business.logo) { try { pdf.addImage(business.logo, 'JPEG', 15, 6, 22, 22, undefined, 'FAST') } catch { /* ignore invalid optional logo */ } }
+      pdf.setTextColor(31, 75, 120); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(continued ? 13 : 18)
+      pdf.text((business.name || 'Contrato de renta').slice(0, 48), business.logo ? 43 : 15, 17)
+      pdf.setFont('helvetica', 'normal'); pdf.setFontSize(9); pdf.text(continued ? 'Contrato de renta · continuación' : 'Contrato digital de renta de inflable', business.logo ? 43 : 15, 25)
+      y = 44
     }
-    if (signature) {
-      if (y > 245) { pdf.addPage(); y = 25 }
-      pdf.setFont('helvetica', 'bold'); pdf.text('Firma del cliente', 15, y)
-      pdf.addImage(signature, 'PNG', 15, y + 3, 75, 22)
-      pdf.setDrawColor(130); pdf.line(15, y + 28, 90, y + 28)
-    } else {
-      if (y > 260) { pdf.addPage(); y = 25 }
-      pdf.setFont('helvetica', 'bold'); pdf.text('Firma del cliente', 15, y)
-      pdf.setDrawColor(130); pdf.line(15, y + 25, 90, y + 25)
+    const section = (title: string) => { ensure(14); pdf.setFillColor(239, 245, 251); pdf.roundedRect(left, y - 5, 180, 10, 2, 2, 'F'); pdf.setTextColor(36, 83, 130); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(10); pdf.text(title.toUpperCase(), left + 3, y + 1); y += 13 }
+    const line = (label: string, value: string) => {
+      const wrapped = pdf.splitTextToSize(value || 'No especificado', 120)
+      ensure(Math.max(9, wrapped.length * 5 + 3))
+      pdf.setTextColor(55, 68, 83); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(9); pdf.text(label, left + 2, y)
+      pdf.setFont('helvetica', 'normal'); pdf.text(wrapped, 68, y); y += Math.max(7, wrapped.length * 4.5)
     }
-    pdf.setFontSize(8); pdf.setTextColor(120); pdf.text('Documento generado localmente. Verifique los datos antes de firmar.', 15, 285)
-    pdf.save(`entrega-${client.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-')}.pdf`)
+    const signature = (label: string, data: string) => {
+      ensure(34); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(9); pdf.text(label, left + 2, y)
+      if (data) { try { pdf.addImage(data, 'PNG', left + 2, y + 2, 65, 19, undefined, 'FAST') } catch { /* ignore */ } }
+      pdf.setDrawColor(140); pdf.line(left + 2, y + 25, left + 72, y + 25); y += 32
+    }
+    header()
+    pdf.setTextColor(35, 54, 76); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(15)
+    pdf.text(stage === 'contract' ? 'CONTRATO DE RENTA' : 'CONSTANCIA DE ENTREGA', left, y); y += 12
+    line('Cliente:', contract.client); line('Teléfono:', contract.phone); line('Identificación:', contract.identification)
+    section('Datos del servicio')
+    line('Inflable:', item.name); line('Fecha:', dateText(contract.date)); line('Horario:', [contract.startTime, contract.endTime].filter(Boolean).join(' a ')); line('Domicilio:', contract.address)
+    section('Resumen económico')
+    line('Precio del servicio:', currency(money(contract.total)))
+    line('Cargo por flete:', currency(money(contract.freight)))
+    line('Total:', currency(total))
+    line('Pagos registrados:', currency(paid))
+    line('Saldo pendiente:', currency(balance))
+    if (contract.additionalHourRate) line('Hora adicional:', currency(money(contract.additionalHourRate)))
+    if (contract.payments.length) {
+      section('Registro manual de pagos')
+      contract.payments.forEach((payment, index) => line('Pago ' + (index + 1) + ':', currency(money(payment.amount)) + ' · ' + dateText(payment.date) + ' · ' + payment.method + (payment.reference ? ' · Ref. ' + payment.reference : '')))
+    }
+    section('Condiciones de renta y seguridad')
+    const clauses = [
+      'El cliente se compromete a cubrir el precio acordado. Los anticipos y pagos se registran únicamente cuando el rentador confirma manualmente su recepción.',
+      'Cualquier extensión del horario deberá acordarse previamente y podrá generar el cargo por hora adicional indicado en este contrato.',
+      'El cliente deberá permitir la entrega y devolución del inflable y sus accesorios en las condiciones acordadas. Los daños deberán documentarse y revisarse entre las partes para determinar su reparación o costo.',
+      'El inflable deberá utilizarse bajo supervisión adulta, respetando la capacidad, las instrucciones de uso, el anclaje y las condiciones climáticas seguras. Suspender el uso ante lluvia, viento fuerte, tormenta eléctrica o condiciones inseguras.',
+      'No introducir alimentos, bebidas, objetos punzocortantes, calzado ni objetos que puedan dañar el inflable. Mantener alejados animales y fuentes de calor.',
+      'El cliente deberá revisar el área de instalación y mantener a los menores supervisados durante todo el servicio. Los objetos personales son responsabilidad de sus propietarios.',
+      'Cualquier cargo adicional por flete, daños, limpieza extraordinaria o extensión deberá explicarse y acordarse con el cliente; este documento no elimina las responsabilidades que establezca la legislación aplicable.'
+    ]
+    clauses.forEach((clause, index) => { const lines = pdf.splitTextToSize((index + 1) + '. ' + clause, 174); ensure(lines.length * 4.5 + 4); pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8.5); pdf.setTextColor(55, 68, 83); pdf.text(lines, left + 2, y); y += lines.length * 4.5 + 4 })
+    section('Accesorios y observaciones')
+    line('Accesorios:', contract.accessories); line('Observaciones:', contract.notes)
+    signature('Firma del cliente — aceptación del contrato', contract.signature)
+    if (stage === 'delivery') {
+      section('Constancia de entrega')
+      line('Entrega confirmada:', contract.deliveryConfirmed ? 'Sí' : 'Pendiente de confirmar')
+      line('Accesorios entregados:', contract.deliveredAccessories || contract.accessories)
+      line('Estado y observaciones:', contract.deliveryNotes)
+      signature('Firma al recibir el inflable', contract.deliverySignature)
+    }
+    pdf.setFontSize(8); pdf.setTextColor(120); pdf.text('Documento generado localmente · by Ángel Tepetitla', left, 288)
+    pdf.save(safePart(item.name) + '-' + safePart(contract.client) + '-' + dateFile(contract.date) + (stage === 'delivery' ? '-entrega' : '') + '.pdf')
     setSaved(true)
   }
 
   return <div className="local-app">
     <header className="app-header">
-      <div className="brand"><div className="brand-symbol"><Waves size={22}/></div><div><strong>InflaTEpe</strong><small>LOCAL</small></div></div>
+      <div className="brand"><div className="brand-symbol"><Waves size={22}/></div><div><strong>Generador de contratos</strong><small>LOCAL · OFFLINE</small></div></div>
       <div className="local-pill"><span/> Guardado en este dispositivo</div>
     </header>
     <main className="app-main">
-      <div className="page-heading"><div><p className="eyebrow">HERRAMIENTA DE ENTREGA</p><h1>{page === 'inflatables' ? 'Mis inflables' : 'Generar contrato PDF'}</h1><p className="subheading">{page === 'inflatables' ? 'Registra los inflables que utilizas en tus entregas.' : 'Completa los datos manualmente y genera tu comprobante.'}</p></div></div>
-      <nav className="tabs"><button className={page === 'inflatables' ? 'tab active' : 'tab'} onClick={() => setPage('inflatables')}><ImagePlus size={17}/> Mis inflables</button><button className={page === 'contract' ? 'tab active' : 'tab'} onClick={() => setPage('contract')}><FileText size={17}/> Generar PDF</button></nav>
+      <div className="page-heading"><div><p className="eyebrow">HERRAMIENTA PARA RENTADORES</p><h1>{page === 'home' ? 'Mi negocio' : page === 'inflatables' ? 'Mis inflables' : 'Generar contrato'}</h1><p className="subheading">{page === 'home' ? 'Configura la información que aparecerá en tus contratos.' : page === 'inflatables' ? 'Registra los inflables que utilizas en tus rentas.' : 'Prepara el contrato y registra la entrega cuando corresponda.'}</p></div></div>
+      <nav className="tabs">
+        <button className={page === 'home' ? 'tab active' : 'tab'} onClick={() => setPage('home')}><Building2 size={17}/> Mi negocio</button>
+        <button className={page === 'inflatables' ? 'tab active' : 'tab'} onClick={() => setPage('inflatables')}><ImagePlus size={17}/> Mis inflables</button>
+        <button className={page === 'contract' ? 'tab active' : 'tab'} onClick={() => setPage('contract')}><FileText size={17}/> Contrato</button>
+      </nav>
       {error && <div className="error-message">{error}<button onClick={() => setError('')} aria-label="Cerrar">×</button></div>}
-      {page === 'inflatables' ? <section className="two-column">
+      {page === 'home' ? <section className="panel contract-panel">
+        <div className="panel-title"><div className="panel-icon"><Building2 size={19}/></div><div><h2>Datos de mi negocio</h2><p>Esta información aparecerá en la cabecera de tus contratos.</p></div></div>
+        <label className="business-field">Nombre del negocio<input value={business.name} onChange={e => setBusiness({ ...business, name: e.target.value })} placeholder="Ej. Diversiones Cris" maxLength={70}/></label>
+        <div className="section-divider"><h3>Logotipo</h3><p>Opcional. Se guarda únicamente en este dispositivo.</p></div>
+        <label className="upload-card logo-upload"><ImagePlus size={22}/><strong>{business.logo ? 'Cambiar logotipo' : 'Subir logotipo'}</strong><span>Selecciona una imagen PNG o JPG.</span><input type="file" accept="image/png,image/jpeg,image/webp" onChange={e => chooseImage(e.target.files?.[0], logo => setBusiness(old => ({ ...old, logo })), 700)}/>{business.logo && <img src={business.logo} alt="Logotipo del negocio"/>}</label>
+        {business.logo && <button className="quiet-button" onClick={() => setBusiness(old => ({ ...old, logo: '' }))}>Quitar logotipo</button>}
+        <button className="primary-button" onClick={() => setPage('inflatables')}>Continuar <ChevronRight size={17}/></button>
+      </section> : page === 'inflatables' ? <section className="two-column">
         <form className="panel form-panel" onSubmit={addInflatable}>
-          <div className="panel-title"><div className="panel-icon"><Plus size={19}/></div><div><h2>Agregar inflable</h2><p>Solo necesitas un nombre y, si quieres, una foto.</p></div></div>
+          <div className="panel-title"><div className="panel-icon"><Plus size={19}/></div><div><h2>Agregar inflable</h2><p>Nombre y fotografía opcional.</p></div></div>
           <label>Nombre del inflable<input value={name} onChange={e => setName(e.target.value)} placeholder="Ej. Castillo azul" required maxLength={70}/></label>
-          <label>Fotografía (opcional)<input type="file" accept="image/*" capture="environment" onChange={e => choosePhoto(e.target.files?.[0])}/></label>
+          <label>Fotografía (opcional)<input type="file" accept="image/*" capture="environment" onChange={e => chooseImage(e.target.files?.[0], setPhoto, 1200)}/></label>
           {photo && <img className="photo-preview" src={photo} alt="Vista previa del inflable"/>}
           <button className="primary-button" type="submit"><Plus size={17}/> Guardar inflable</button>
         </form>
         <section className="panel list-panel"><div className="panel-title"><div className="panel-icon"><ImagePlus size={19}/></div><div><h2>Mis inflables</h2><p>{inflatables.length} registrados en este dispositivo.</p></div></div>
-          {inflatables.length === 0 ? <div className="empty-state"><ImagePlus size={30}/><strong>Aún no agregas inflables</strong><span>Registra el primero usando el formulario.</span></div> : <div className="inflatable-list">{inflatables.map(item => <article className="inflatable-item" key={item.id}>{item.photo ? <img src={item.photo} alt={item.name}/> : <div className="no-photo"><Waves size={22}/></div>}<strong>{item.name}</strong><button className="delete-button" aria-label={`Eliminar ${item.name}`} onClick={() => { if (confirm(`¿Eliminar ${item.name}?`)) persist(inflatables.filter(value => value.id !== item.id)) }}><Trash2 size={17}/></button></article>)}</div>}
-          <button className="secondary-button full-button" onClick={() => setPage('contract')} disabled={inflatables.length === 0}>Continuar a generar PDF <ChevronRight size={17}/></button>
+          {inflatables.length === 0 ? <div className="empty-state"><ImagePlus size={30}/><strong>Aún no agregas inflables</strong><span>Registra el primero usando el formulario.</span></div> : <div className="inflatable-list">{inflatables.map(item => <article className="inflatable-item" key={item.id}>{item.photo ? <img src={item.photo} alt={item.name}/> : <div className="no-photo"><Waves size={22}/></div>}<strong>{item.name}</strong><button className="delete-button" aria-label={'Eliminar ' + item.name} onClick={() => { if (confirm('¿Eliminar ' + item.name + '?')) persist(inflatables.filter(value => value.id !== item.id)) }}><Trash2 size={17}/></button></article>)}</div>}
+          <button className="secondary-button full-button" onClick={() => setPage('contract')} disabled={!inflatables.length}>Crear contrato <ChevronRight size={17}/></button>
         </section>
       </section> : <section className="panel contract-panel">
-        <div className="panel-title"><div className="panel-icon"><FileText size={19}/></div><div><h2>Datos de entrega</h2><p>Todo se captura manualmente. Los campos opcionales pueden dejarse vacíos.</p></div></div>
+        <div className="panel-title"><div className="panel-icon"><FileText size={19}/></div><div><h2>Contrato de renta</h2><p>Captura los datos antes de entregar. Después podrás generar la constancia de entrega.</p></div></div>
         <div className="form-grid">
-          <label className="wide">Inflable entregado<select value={selected} onChange={e => {setSelected(e.target.value);setSaved(false)}}><option value="">Selecciona un inflable</option>{inflatables.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-          <label>Nombre del cliente<input value={client} onChange={e => {setClient(e.target.value);setSaved(false)}} placeholder="Nombre completo" required/></label>
-          <label>Fecha de entrega<input type="date" value={date} onChange={e => setDate(e.target.value)}/></label>
-          <label className="wide">Domicilio de entrega<input value={address} onChange={e => setAddress(e.target.value)} placeholder="Calle, número, colonia (opcional)"/></label>
-          <label className="wide">Accesorios que se dejan<textarea value={accessories} onChange={e => setAccessories(e.target.value)} placeholder="Ej. extensión eléctrica, lona, tapete..." rows={3}/></label>
-          <label className="wide">Observaciones<textarea value={notes} onChange={e => setNotes(e.target.value)} placeholder="Detalles adicionales (opcional)" rows={2}/></label>
+          <label className="wide">Inflable contratado<select value={contract.selected} onChange={e => update('selected', e.target.value)}><option value="">Selecciona un inflable</option>{inflatables.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+          <label>Nombre del cliente<input value={contract.client} onChange={e => update('client', e.target.value)} placeholder="Nombre completo"/></label>
+          <label>Teléfono<input value={contract.phone} onChange={e => update('phone', e.target.value)} inputMode="tel" placeholder="Teléfono de contacto"/></label>
+          <label>Identificación (opcional)<input value={contract.identification} onChange={e => update('identification', e.target.value)} placeholder="Número o tipo de identificación"/></label>
+          <label>Fecha del servicio<input type="date" value={contract.date} onChange={e => update('date', e.target.value)}/></label>
+          <label>Hora de inicio<input type="time" value={contract.startTime} onChange={e => update('startTime', e.target.value)}/></label>
+          <label>Hora de término<input type="time" value={contract.endTime} onChange={e => update('endTime', e.target.value)}/></label>
+          <label className="wide">Domicilio del evento<input value={contract.address} onChange={e => update('address', e.target.value)} placeholder="Calle, número, colonia y municipio"/></label>
+          <label>Precio del servicio (MXN)<input type="number" min="0" step="0.01" value={contract.total} onChange={e => update('total', e.target.value)} placeholder="0.00"/></label>
+          <label>Cargo de flete (MXN)<input type="number" min="0" step="0.01" value={contract.freight} onChange={e => update('freight', e.target.value)} placeholder="0.00"/></label>
+          <label>Hora adicional (MXN)<input type="number" min="0" step="0.01" value={contract.additionalHourRate} onChange={e => update('additionalHourRate', e.target.value)} placeholder="0.00"/></label>
+          <label className="wide">Accesorios incluidos<textarea value={contract.accessories} onChange={e => update('accessories', e.target.value)} placeholder="Ej. extensión eléctrica, lona, tapete..." rows={2}/></label>
+          <label className="wide">Observaciones<textarea value={contract.notes} onChange={e => update('notes', e.target.value)} placeholder="Acuerdos particulares..." rows={2}/></label>
         </div>
-        <div className="section-divider"><h3>Identificación del cliente</h3><p>Fotografía del INE por ambos lados (opcional). Se conserva localmente en este dispositivo.</p></div>
+        <div className="section-divider"><h3><Wallet size={15}/> Pagos registrados manualmente</h3><p>Agrega un pago únicamente cuando hayas confirmado que lo recibiste.</p></div>
+        <div className="payment-list">
+          {contract.payments.map((payment, index) => <div className="payment-card" key={payment.id}>
+            <div className="payment-heading"><strong>Pago {index + 1}</strong><button className="delete-button" onClick={() => update('payments', contract.payments.filter(item => item.id !== payment.id))} aria-label="Eliminar pago"><Trash2 size={16}/></button></div>
+            <div className="form-grid">
+              <label>Importe (MXN)<input type="number" min="0" step="0.01" value={payment.amount} onChange={e => updatePayment(payment.id, 'amount', e.target.value)} placeholder="0.00"/></label>
+              <label>Fecha<input type="date" value={payment.date} onChange={e => updatePayment(payment.id, 'date', e.target.value)}/></label>
+              <label>Forma de pago<select value={payment.method} onChange={e => updatePayment(payment.id, 'method', e.target.value)}><option>Efectivo</option><option>Transferencia</option><option>Depósito</option><option>Otro</option></select></label>
+              <label>Referencia (opcional)<input value={payment.reference} onChange={e => updatePayment(payment.id, 'reference', e.target.value)} placeholder="Folio o nota"/></label>
+            </div>
+          </div>)}
+          <button className="secondary-button" onClick={addPayment}><Plus size={16}/> Agregar pago recibido</button>
+        </div>
+        <div className="balance-card"><div><span>Total</span><strong>{currency(total)}</strong></div><div><span>Pagado</span><strong>{currency(paid)}</strong></div><div><span>Saldo pendiente</span><strong className={balance > 0 ? 'balance-due' : 'balance-clear'}>{currency(balance)}</strong></div></div>
+        <div className="section-divider"><h3><ShieldCheck size={15}/> Firma de aceptación</h3><p>El cliente firma al aceptar las condiciones del contrato.</p></div>
+        <SignaturePad value={contract.signature} onChange={value => update('signature', value)} label="Firma del cliente"/>
+        <div className="section-divider"><h3>Identificación del cliente (opcional)</h3><p>Las imágenes quedan en este dispositivo y no se agregan al PDF generado.</p></div>
         <div className="upload-grid">
-          <label className="upload-card"><Camera size={21}/><strong>INE · Frente</strong><span>{ineFront ? 'Imagen agregada · tocar para cambiar' : 'Tomar foto o elegir archivo'}</span><input type="file" accept="image/*" capture="environment" onChange={e => chooseIne(e.target.files?.[0], setIneFront)}/>{ineFront && <img src={ineFront} alt="INE frente"/>}</label>
-          <label className="upload-card"><Camera size={21}/><strong>INE · Reverso</strong><span>{ineBack ? 'Imagen agregada · tocar para cambiar' : 'Tomar foto o elegir archivo'}</span><input type="file" accept="image/*" capture="environment" onChange={e => chooseIne(e.target.files?.[0], setIneBack)}/>{ineBack && <img src={ineBack} alt="INE reverso"/>}</label>
+          <label className="upload-card"><Camera size={21}/><strong>INE · Frente</strong><span>{contract.ineFront ? 'Imagen agregada · tocar para cambiar' : 'Tomar foto o elegir archivo'}</span><input type="file" accept="image/*" capture="environment" onChange={e => chooseImage(e.target.files?.[0], value => update('ineFront', value))}/>{contract.ineFront && <img src={contract.ineFront} alt="INE frente"/>}</label>
+          <label className="upload-card"><Camera size={21}/><strong>INE · Reverso</strong><span>{contract.ineBack ? 'Imagen agregada · tocar para cambiar' : 'Tomar foto o elegir archivo'}</span><input type="file" accept="image/*" capture="environment" onChange={e => chooseImage(e.target.files?.[0], value => update('ineBack', value))}/>{contract.ineBack && <img src={contract.ineBack} alt="INE reverso"/>}</label>
         </div>
-        <div className="section-divider"><h3>Firma del cliente</h3><p>El cliente puede firmar directamente en la pantalla.</p></div>
-        <SignaturePad onChange={value => {setSignature(value);setSaved(false)}}/>
-        <div className="contract-actions"><button className="secondary-button" onClick={resetContract}><ArrowLeft size={16}/> Limpiar formulario</button><button className="primary-button" onClick={generatePdf} disabled={!inflatables.length}><Download size={17}/> Generar y descargar PDF</button></div>
+        <div className="section-divider"><h3><Truck size={15}/> Constancia de entrega</h3><p>Completa esta sección cuando el inflable ya esté instalado y entregado.</p></div>
+        <label className="delivery-check"><input type="checkbox" checked={contract.deliveryConfirmed} onChange={e => update('deliveryConfirmed', e.target.checked)}/> Confirmo que el inflable fue entregado al cliente</label>
+        <div className="form-grid">
+          <label className="wide">Accesorios entregados<textarea value={contract.deliveredAccessories} onChange={e => update('deliveredAccessories', e.target.value)} placeholder="Confirma qué accesorios se dejaron..." rows={2}/></label>
+          <label className="wide">Estado del inflable y observaciones de entrega<textarea value={contract.deliveryNotes} onChange={e => update('deliveryNotes', e.target.value)} placeholder="Estado al entregar, evidencia o detalles..." rows={2}/></label>
+        </div>
+        <SignaturePad value={contract.deliverySignature} onChange={value => update('deliverySignature', value)} label="Firma al recibir el inflable"/>
+        <div className="contract-actions"><button className="secondary-button" onClick={resetContract}>Limpiar formulario</button><button className="primary-button" onClick={() => generatePdf('contract')} disabled={!inflatables.length}><Download size={17}/> Descargar contrato</button><button className="primary-button" onClick={() => generatePdf('delivery')} disabled={!inflatables.length || !contract.deliveryConfirmed}><CheckCircle2 size={17}/> Descargar contrato + entrega</button></div>
         {saved && <div className="success-message"><CheckCircle2 size={18}/> PDF generado. Revisa tus descargas.</div>}
       </section>}
-      <footer className="app-footer">InflaTEpe Local · Los datos se guardan en este dispositivo.</footer>
+      <footer className="app-footer">Datos guardados localmente · by Ángel Tepetitla</footer>
     </main>
   </div>
 }
