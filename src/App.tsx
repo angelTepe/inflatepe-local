@@ -6,6 +6,7 @@ import { FileText, ImagePlus, Plus, Trash2, Waves, Download, ChevronRight, Camer
 type Inflatable = { id: string; name: string; photo?: string }
 type BusinessProfile = { name: string; logo: string }
 type Payment = { id: string; amount: string; date: string; method: string; reference: string }
+type SavedContract = { id: string; createdAt: string; updatedAt: string; status: 'pendiente' | 'entregado' | 'liquidado' | 'cancelado'; data: ContractDraft }
 type ContractDraft = {
   selected: string; client: string; phone: string; identification: string; startAt: string; endAt: string
   address: string; accessories: string; notes: string; total: string; additionalHourRate: string; freight: string
@@ -103,7 +104,7 @@ const dateFile = (value: string) => value ? value.slice(8, 10) + value.slice(5, 
 const dateText = (value: string) => value ? new Date(value + 'T12:00:00').toLocaleDateString('es-MX') : 'No especificada'
 
 export default function App() {
-  const [page, setPage] = useState<'home' | 'inflatables' | 'contract'>('home')
+  const [page, setPage] = useState<'home' | 'inflatables' | 'contract' | 'history'>('home')
   const [inflatables, setInflatables] = useState<Inflatable[]>([])
   const [business, setBusiness] = useState<BusinessProfile>({ name: '', logo: '' })
   const [name, setName] = useState('')
@@ -116,11 +117,15 @@ export default function App() {
   const [showPaymentsModal, setShowPaymentsModal] = useState(false)
   const [error, setError] = useState('')
   const [loaded, setLoaded] = useState(false)
+  const [history, setHistory] = useState<SavedContract[]>([])
+  const [historySearch, setHistorySearch] = useState('')
+  const [storageInfo, setStorageInfo] = useState('')
   const update = <K extends keyof ContractDraft>(key: K, value: ContractDraft[K]) => { setContract(old => ({ ...old, [key]: value })); setSaved(false) }
 
   useEffect(() => {
-    Promise.all([readValue<{ inflatables: Inflatable[] }>('inflatables'), readValue<ContractDraft>('contract'), readValue<BusinessProfile>('business')])
-      .then(([items, draft, profile]) => {
+    Promise.all([readValue<{ inflatables: Inflatable[] }>('inflatables'), readValue<ContractDraft>('contract'), readValue<BusinessProfile>('business'), readValue<SavedContract[]>('contracts')])
+      .then(([items, draft, profile, records]) => {
+        setHistory(Array.isArray(records) ? records : [])
         setInflatables(items?.inflatables ?? [])
         if (draft) {
           const migrated = { ...emptyContract(), ...draft, payments: draft.payments ?? [] } as ContractDraft & { date?: string; startTime?: string; endTime?: string; signature?: string }
@@ -134,6 +139,11 @@ export default function App() {
   }, [])
   useEffect(() => { if (loaded) writeValue('contract', contract).catch(() => setError('No se pudo guardar el contrato local.')) }, [loaded, contract])
   useEffect(() => { if (loaded) writeValue('business', business).catch(() => setError('No se pudo guardar el perfil del negocio.')) }, [loaded, business])
+  useEffect(() => { if (loaded) writeValue('contracts', history).catch(() => setError('No se pudo guardar el historial local.')) }, [loaded, history])
+  useEffect(() => {
+    if (navigator.storage?.estimate) navigator.storage.estimate().then(info => setStorageInfo('Uso aproximado: ' + ((info.usage ?? 0) / 1024 / 1024).toFixed(1) + ' MB')).catch(() => {})
+    navigator.storage?.persist?.().catch(() => {})
+  }, [])
   async function persist(items: Inflatable[]) {
     setInflatables(items)
     try { await writeValue('inflatables', { inflatables: items }) } catch { setError('No se pudo guardar. Revisa el espacio disponible en tu dispositivo.') }
@@ -158,6 +168,41 @@ export default function App() {
     update('payments', contract.payments.map(payment => payment.id === id ? { ...payment, [field]: value } : payment))
   }
   function resetContract() { if (confirm('¿Limpiar los datos del contrato actual?')) { setContract(emptyContract()); setSaved(false) } }
+  function saveToHistory() {
+    if (!contract.selected || !contract.client.trim() || !contract.total.trim()) { setError('Selecciona un inflable e indica el cliente y el precio total antes de guardar.'); return }
+    const now = new Date().toISOString()
+    const status: SavedContract['status'] = contract.deliveryConfirmed ? (balance <= 0 ? 'liquidado' : 'entregado') : 'pendiente'
+    const record: SavedContract = { id: crypto.randomUUID(), createdAt: now, updatedAt: now, status, data: structuredClone(contract) }
+    setHistory(old => [record, ...old]); setError(''); setPage('history')
+  }
+  function restoreRecord(record: SavedContract) {
+    if (!confirm('¿Cargar este contrato en el formulario? El borrador actual será reemplazado.')) return
+    setContract(structuredClone(record.data)); setSaved(false); setPage('contract')
+  }
+  function deleteRecord(id: string) {
+    if (confirm('¿Eliminar este contrato del historial? Esta acción no se puede deshacer.')) setHistory(old => old.filter(record => record.id !== id))
+  }
+  function changeRecordStatus(id: string, status: SavedContract['status']) {
+    setHistory(old => old.map(record => record.id === id ? { ...record, status, updatedAt: new Date().toISOString() } : record))
+  }
+  function exportBackup() {
+    const backup = { app: 'InflaTEpe Local', version: 1, exportedAt: new Date().toISOString(), business, inflatables, history, draft: contract }
+    const blob = new Blob([JSON.stringify(backup)], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a'); link.href = url; link.download = 'inflatepe-respaldo-' + today() + '.json'; link.click()
+    URL.revokeObjectURL(url)
+  }
+  async function importBackup(file?: File) {
+    if (!file) return
+    try {
+      const backup = JSON.parse(await file.text())
+      if (backup.app !== 'InflaTEpe Local' || !Array.isArray(backup.history) || !Array.isArray(backup.inflatables) || !backup.business) throw new Error('invalid')
+      if (!confirm('La restauración reemplazará el perfil, los inflables, el borrador y el historial actuales. ¿Continuar?')) return
+      const draft = backup.draft ?? emptyContract()
+      await Promise.all([writeValue('business', backup.business), writeValue('inflatables', { inflatables: backup.inflatables }), writeValue('contracts', backup.history), writeValue('contract', draft)])
+      setBusiness(backup.business); setInflatables(backup.inflatables); setHistory(backup.history); setContract(draft); setPage('history'); setError('')
+    } catch { setError('No se pudo restaurar el respaldo. Selecciona un archivo JSON válido de InflaTEpe Local.') }
+  }
 
   async function generatePdf(stage: 'contract' | 'delivery') {
     const item = inflatables.find(value => value.id === contract.selected)
@@ -242,14 +287,15 @@ export default function App() {
       <div className="local-pill"><span/> Guardado en este dispositivo</div>
     </header>
     <main className="app-main">
-      <div className="page-heading"><div><p className="eyebrow">HERRAMIENTA PARA RENTADORES</p><h1>{page === 'home' ? 'Mi negocio' : page === 'inflatables' ? 'Mis inflables' : 'Generar contrato'}</h1><p className="subheading">{page === 'home' ? 'Configura la información que aparecerá en tus contratos.' : page === 'inflatables' ? 'Registra los inflables que utilizas en tus rentas.' : 'Prepara el contrato y registra la entrega cuando corresponda.'}</p></div></div>
+      <div className="page-heading"><div><p className="eyebrow">HERRAMIENTA PARA RENTADORES</p><h1>{page === 'home' ? 'Mi negocio' : page === 'inflatables' ? 'Mis inflables' : page === 'history' ? 'Historial de contratos' : 'Generar contrato'}</h1><p className="subheading">{page === 'home' ? 'Configura la información que aparecerá en tus contratos.' : page === 'inflatables' ? 'Registra los inflables que utilizas en tus rentas.' : page === 'history' ? 'Consulta, recupera y respalda tus rentas guardadas.' : 'Prepara el contrato y registra la entrega cuando corresponda.'}</p></div></div>
       <nav className="tabs">
         <button className={page === 'home' ? 'tab active' : 'tab'} onClick={() => setPage('home')}><Building2 size={17}/> Mi negocio</button>
         <button className={page === 'inflatables' ? 'tab active' : 'tab'} onClick={() => setPage('inflatables')}><ImagePlus size={17}/> Mis inflables</button>
         <button className={page === 'contract' ? 'tab active' : 'tab'} onClick={() => setPage('contract')}><FileText size={17}/> Contrato</button>
+        <button className={page === 'history' ? 'tab active' : 'tab'} onClick={() => setPage('history')}><Wallet size={17}/> Historial</button>
       </nav>
       {error && <div className="error-message">{error}<button onClick={() => setError('')} aria-label="Cerrar">×</button></div>}
-      {page === 'home' ? <section className="panel contract-panel">
+      {page === 'history' ? <section className="panel contract-panel"><div className="panel-title"><div className="panel-icon"><FileText size={19}/></div><div><h2>Historial local</h2><p>{history.length} contratos guardados en este dispositivo. {storageInfo}</p></div></div><div className="history-toolbar"><input value={historySearch} onChange={e => setHistorySearch(e.target.value)} placeholder="Buscar por cliente o inflable"/><button className="secondary-button" onClick={exportBackup}><Download size={16}/> Exportar respaldo</button><label className="secondary-button">Restaurar respaldo<input type="file" accept="application/json,.json" hidden onChange={e => importBackup(e.target.files?.[0])}/></label></div>{history.length === 0 ? <div className="empty-state"><FileText size={30}/><strong>Aún no hay contratos guardados</strong><span>Guarda una renta desde la pestaña Contrato para verla aquí.</span></div> : <div className="history-list">{history.filter(record => (record.data.client + ' ' + (inflatables.find(item => item.id === record.data.selected)?.name ?? '')).toLowerCase().includes(historySearch.toLowerCase())).map(record => <article className="history-card" key={record.id}><div className="history-card-main"><strong>{record.data.client || 'Cliente sin nombre'}</strong><span>{inflatables.find(item => item.id === record.data.selected)?.name ?? 'Inflable no disponible'} · {new Date(record.data.startAt).toLocaleString('es-MX')}</span><b>{currency(money(record.data.total) + money(record.data.freight))}</b></div><select aria-label="Estado del contrato" value={record.status} onChange={e => changeRecordStatus(record.id, e.target.value as SavedContract['status'])}><option value="pendiente">Pendiente</option><option value="entregado">Entregado</option><option value="liquidado">Liquidado</option><option value="cancelado">Cancelado</option></select><div className="history-actions"><button className="secondary-button" onClick={() => restoreRecord(record)}>Abrir / generar PDF</button><button className="delete-button" onClick={() => deleteRecord(record.id)} aria-label="Eliminar contrato"><Trash2 size={17}/></button></div></article>)}</div>}<p className="backup-note">El respaldo contiene datos personales, fotografías de INE, firmas y evidencias. Guárdalo en un lugar privado.</p></section> : page === 'home' ? <section className="panel contract-panel">
         <div className="panel-title"><div className="panel-icon"><Building2 size={19}/></div><div><h2>Datos de mi negocio</h2><p>Esta información aparecerá en la cabecera de tus contratos.</p></div></div>
         <label className="business-field">Nombre del negocio<input value={business.name} onChange={e => setBusiness({ ...business, name: e.target.value })} placeholder="Ej. Diversiones Cris" maxLength={70}/></label>
         <div className="section-divider"><h3>Logotipo</h3><p>Opcional. Se guarda únicamente en este dispositivo.</p></div>
@@ -314,7 +360,7 @@ export default function App() {
           <label className="wide">Estado del inflable y observaciones de entrega<textarea value={contract.deliveryNotes} onChange={e => update('deliveryNotes', e.target.value)} placeholder="Estado al entregar, evidencia o detalles..." rows={2}/></label>
         </div>
         <SignaturePad value={contract.deliverySignature} onChange={value => update('deliverySignature', value)} label="Firma al recibir el inflable"/>
-        <div className="contract-actions"><button className="secondary-button" onClick={resetContract}>Limpiar formulario</button><button className="primary-button" onClick={() => generatePdf('contract')} disabled={!inflatables.length || generating}><Download size={17}/> Descargar resumen</button><button className="primary-button" onClick={() => generatePdf('delivery')} disabled={!inflatables.length || !contract.deliveryConfirmed || generating}><CheckCircle2 size={17}/> Descargar con entrega</button></div>
+        <div className="contract-actions"><button className="secondary-button" onClick={saveToHistory}><Plus size={17}/> Guardar en historial</button><button className="secondary-button" onClick={resetContract}>Limpiar formulario</button><button className="primary-button" onClick={() => generatePdf('contract')} disabled={!inflatables.length || generating}><Download size={17}/> Descargar resumen</button><button className="primary-button" onClick={() => generatePdf('delivery')} disabled={!inflatables.length || !contract.deliveryConfirmed || generating}><CheckCircle2 size={17}/> Descargar con entrega</button></div>
         {generating && <div className="download-status"><span className="spinner"/> Preparando y descargando PDF…</div>}
         {saved && !generating && <div className="success-message"><CheckCircle2 size={18}/> PDF generado. Revisa tus descargas.</div>}
       </section>}
