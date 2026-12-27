@@ -118,6 +118,11 @@ export default function App() {
   const [showPdfSuccessModal, setShowPdfSuccessModal] = useState(false)
   const [downloadUrl, setDownloadUrl] = useState('')
   const [downloadName, setDownloadName] = useState('')
+  const [showBackupSuccessModal, setShowBackupSuccessModal] = useState(false)
+  const [backupDownloadName, setBackupDownloadName] = useState('')
+  const [backupSummaryName, setBackupSummaryName] = useState('')
+  const [backupDownloadUrl, setBackupDownloadUrl] = useState('')
+  const [backupSummaryUrl, setBackupSummaryUrl] = useState('')
   const [signatureDraft, setSignatureDraft] = useState('')
   const [error, setError] = useState('')
   function showPdfError(message: string) { setError(message); setShowPdfErrorModal(true) }
@@ -218,11 +223,55 @@ export default function App() {
     setHistory(old => old.map(record => record.id === id ? { ...record, status, updatedAt: new Date().toISOString() } : record))
   }
   function exportBackup() {
-    const backup = { app: 'InflaTEpe Local', version: 2, exportedAt: new Date().toISOString(), business, inflatables, history, pending, draft: contract }
-    const blob = new Blob([JSON.stringify(backup)], { type: 'application/json' })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a'); link.href = url; link.download = 'inflatepe-respaldo-' + today() + '.json'; link.click()
-    URL.revokeObjectURL(url)
+    const exportedAt = new Date()
+    const stamp = exportedAt.toLocaleDateString('es-MX').replace(/\\//g, '-')
+    const backup = { app: 'InflaTEpe Local', version: 2, exportedAt: exportedAt.toISOString(), business, inflatables, history, pending, draft: contract }
+    const jsonName = 'Respaldo_InflaTEpe_' + stamp + '.json'
+    const jsonBlob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' })
+    const jsonUrl = URL.createObjectURL(jsonBlob)
+    const jsonLink = document.createElement('a'); jsonLink.href = jsonUrl; jsonLink.download = jsonName; jsonLink.click()
+    window.setTimeout(() => URL.revokeObjectURL(jsonUrl), 60000)
+
+    const delivered = history.filter(record => record.status === 'entregado' || record.status === 'liquidado').length
+    const settled = history.filter(record => record.status === 'liquidado').length
+    const cancelled = history.filter(record => record.status === 'cancelado').length
+    const registeredPayments = history.reduce((sum, record) => sum + (record.data.payments || []).reduce((amount, payment) => amount + money(payment.amount), 0), 0)
+    const report = new jsPDF({ unit: 'mm', format: 'a4' })
+    report.setFillColor(235, 244, 253); report.rect(0, 0, 210, 42, 'F')
+    report.setTextColor(31, 75, 120); report.setFont('helvetica', 'bold'); report.setFontSize(20)
+    report.text('Resumen de respaldo', 15, 20)
+    report.setFont('helvetica', 'normal'); report.setFontSize(10)
+    report.text(business.name || 'InflaTEpe', 15, 30)
+    report.text('Generado: ' + exportedAt.toLocaleString('es-MX'), 15, 36)
+    report.setTextColor(45, 58, 72); report.setFont('helvetica', 'bold'); report.setFontSize(12)
+    report.text('Información incluida', 15, 58)
+    report.setFont('helvetica', 'normal'); report.setFontSize(11)
+    const rows = [
+      'Inflables registrados: ' + inflatables.length,
+      'Rentas en historial: ' + history.length,
+      'Rentas entregadas o liquidadas: ' + delivered,
+      'Rentas liquidadas: ' + settled,
+      'Rentas canceladas: ' + cancelled,
+      'Contratos pendientes: ' + pending.length,
+      'Pagos registrados en historial: ' + currency(registeredPayments),
+    ]
+    rows.forEach((row, index) => report.text(row, 18, 72 + index * 10))
+    report.setFillColor(239, 245, 251); report.roundedRect(15, 158, 180, 27, 3, 3, 'F')
+    report.setFont('helvetica', 'bold'); report.setFontSize(10); report.setTextColor(36, 83, 130)
+    report.text('Importante', 20, 169)
+    report.setFont('helvetica', 'normal'); report.setFontSize(9); report.setTextColor(55, 68, 83)
+    report.text('Este PDF es solo un resumen para lectura. Para restaurar la aplicación utiliza', 20, 176)
+    report.text('el archivo JSON de respaldo. El JSON contiene datos personales y evidencias.', 20, 181)
+    const pdfName = 'Resumen_InflaTEpe_' + stamp + '.pdf'
+    const pdfBlob = report.output('blob')
+    const pdfUrl = URL.createObjectURL(pdfBlob)
+    const pdfLink = document.createElement('a'); pdfLink.href = pdfUrl; pdfLink.download = pdfName; pdfLink.click()
+    window.setTimeout(() => URL.revokeObjectURL(pdfUrl), 60000)
+    setBackupDownloadName(jsonName)
+    setBackupSummaryName(pdfName)
+    setBackupDownloadUrl(jsonUrl)
+    setBackupSummaryUrl(pdfUrl)
+    setShowBackupSuccessModal(true)
   }
   async function importBackup(file?: File) {
     if (!file) return
@@ -407,6 +456,7 @@ export default function App() {
         {saved && !generating && <div className="success-message"><CheckCircle2 size={18}/> PDF generado. Revisa tus descargas.</div>}
       </section>}
       {showPdfSuccessModal && <div className="modal-backdrop" role="presentation" onClick={event => { if (event.target === event.currentTarget) setShowPdfSuccessModal(false) }}><section className="modal-card pdf-success-modal" role="dialog" aria-modal="true" aria-labelledby="pdf-success-title"><div className="pdf-success-icon"><CheckCircle2 size={27}/></div><div className="modal-heading pdf-success-heading"><div><h2 id="pdf-success-title">¡PDF descargado!</h2><p>El archivo se envió a las descargas de tu dispositivo.</p></div><button className="modal-close" onClick={() => setShowPdfSuccessModal(false)} aria-label="Cerrar">×</button></div><div className="download-file-name"><FileText size={18}/><span>{downloadName}</span></div><p className="pdf-success-hint">Si no lo encuentras, revisa la carpeta <strong>Descargas</strong> de tu celular o navegador.</p><div className="modal-actions pdf-success-actions"><a className="secondary-button" href={downloadUrl} target="_blank" rel="noopener noreferrer">Abrir PDF</a><a className="primary-button" href={downloadUrl} download={downloadName}><Download size={16}/> Descargar otra vez</a></div></section></div>}
+      {showBackupSuccessModal && <div className="modal-backdrop" role="presentation" onClick={event => { if (event.target === event.currentTarget) setShowBackupSuccessModal(false) }}><section className="modal-card pdf-success-modal" role="dialog" aria-modal="true" aria-labelledby="backup-success-title"><div className="pdf-success-icon"><CheckCircle2 size={27}/></div><div className="modal-heading pdf-success-heading"><div><h2 id="backup-success-title">¡Respaldo descargado!</h2><p>Se generaron dos archivos en las descargas de tu dispositivo.</p></div><button className="modal-close" onClick={() => setShowBackupSuccessModal(false)} aria-label="Cerrar">×</button></div><div className="download-file-name"><FileText size={18}/><span>{backupDownloadName}</span></div><p className="pdf-success-hint">Este archivo conserva los datos para restaurar InflaTEpe.</p><div className="download-file-name"><FileText size={18}/><span>{backupSummaryName}</span></div><p className="pdf-success-hint">Este PDF es un resumen legible; no sirve para restaurar los datos.</p><div className="modal-actions pdf-success-actions"><a className="secondary-button" href={backupSummaryUrl} target="_blank" rel="noopener noreferrer">Abrir resumen PDF</a><a className="primary-button" href={backupDownloadUrl} download={backupDownloadName}><Download size={16}/> Descargar respaldo otra vez</a></div></section></div>}
       {showPdfErrorModal && <div className="modal-backdrop" role="presentation" onClick={event => { if (event.target === event.currentTarget) { setShowPdfErrorModal(false); setError('') } }}><section className="modal-card pdf-error-modal" role="alertdialog" aria-modal="true" aria-labelledby="pdf-error-title"><div className="modal-heading"><div><h2 id="pdf-error-title">No se pudo generar el PDF</h2><p>Revisa lo siguiente antes de volver a intentarlo.</p></div><button className="modal-close" onClick={() => { setShowPdfErrorModal(false); setError('') }} aria-label="Cerrar">×</button></div><p className="pdf-error-message">{error}</p><div className="modal-actions"><button type="button" className="primary-button" onClick={() => { setShowPdfErrorModal(false); setError('') }}>Entendido</button></div></section></div>}
       {showSignatureModal && <div className="modal-backdrop" role="presentation" onClick={event => { if (event.target === event.currentTarget) setShowSignatureModal(false) }}><section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="signature-modal-title"><div className="modal-heading"><div><h2 id="signature-modal-title">Firma de recepción</h2><p>Solicita al cliente que firme dentro del recuadro.</p></div><button className="modal-close" onClick={() => setShowSignatureModal(false)} aria-label="Cerrar">×</button></div><SignaturePad value={signatureDraft} onChange={setSignatureDraft} label="Firma del cliente al recibir el inflable"/><div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setShowSignatureModal(false)}>Cancelar</button><button type="button" className="primary-button" onClick={() => { update('deliverySignature', signatureDraft); setShowSignatureModal(false) }} disabled={!signatureDraft}>Guardar firma</button></div></section></div>}
       {showPaymentsModal && <div className="modal-backdrop" role="presentation" onClick={event => { if (event.target === event.currentTarget) setShowPaymentsModal(false) }}><section className="modal-card payments-modal" role="dialog" aria-modal="true" aria-labelledby="payments-modal-title"><div className="modal-heading"><div><h2 id="payments-modal-title">Administrar pagos</h2><p>Agrega o corrige los abonos que ya recibiste.</p></div><button className="modal-close" onClick={() => setShowPaymentsModal(false)} aria-label="Cerrar">×</button></div><div className="payment-list">{contract.payments.map((payment, index) => <div className="payment-card" key={payment.id}><div className="payment-heading"><strong>Abono {index + 1}</strong><button className="delete-button" onClick={() => update('payments', contract.payments.filter(item => item.id !== payment.id))} aria-label="Eliminar pago"><Trash2 size={16}/></button></div><div className="form-grid"><label>Importe (MXN)<input type="number" min="0" step="0.01" value={payment.amount} onChange={e => updatePayment(payment.id, 'amount', e.target.value)} placeholder="0.00"/></label><label>Fecha<input type="date" value={payment.date} onChange={e => updatePayment(payment.id, 'date', e.target.value)}/></label><label>Forma de pago<select value={payment.method} onChange={e => updatePayment(payment.id, 'method', e.target.value)}><option>Efectivo</option><option>Transferencia</option><option>Depósito</option><option>Tarjeta</option><option>Otro</option></select></label><label>Referencia (opcional)<input value={payment.reference} onChange={e => updatePayment(payment.id, 'reference', e.target.value)} placeholder="Folio o nota"/></label></div></div>)}<button className="secondary-button" onClick={addPayment}><Plus size={16}/> Agregar abono</button></div><div className="balance-card"><div><span>Total</span><strong>{currency(total)}</strong></div><div><span>Pagado</span><strong>{currency(paid)}</strong></div><div><span>Saldo pendiente</span><strong className={balance > 0 ? 'balance-due' : 'balance-clear'}>{currency(balance)}</strong></div></div><div className="modal-actions"><button className="primary-button" onClick={() => setShowPaymentsModal(false)}>Listo</button></div></section></div>}
