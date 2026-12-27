@@ -305,7 +305,7 @@ export default function App() {
       if (contract.deliveryPhoto) { ensure(48); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(9); pdf.text('Fotografía del inflable instalado', left + 2, y); try { pdf.addImage(contract.deliveryPhoto, 'JPEG', left + 2, y + 3, 75, 38, undefined, 'FAST') } catch { /* ignore optional evidence */ } y += 45 }
       signature('Firma al recibir el inflable', contract.deliverySignature)
     }
-    pdf.setFontSize(8); pdf.setTextColor(120); pdf.text('Documento generado localmente · by Ángel Tepetitla', left, 288)
+    pdf.setFont('helvetica', 'normal'); pdf.setFontSize(6.5); pdf.setTextColor(155, 163, 174); pdf.text('Automatizacion documental desarrollada por Angel Tepetitla · InflaTEpe', 105, 289, { align: 'center' })
     if (stage === 'contract') savePendingSnapshot()
     const fileName = safePart(item.name) + '-' + safePart(contract.client) + '-' + dateFile(contract.startAt.slice(0, 10)) + (stage === 'delivery' ? '-entrega' : '') + '.pdf'
     const fileBlob = pdf.output('blob')
@@ -320,6 +320,7 @@ export default function App() {
     setDownloadName(fileName)
     setShowPdfSuccessModal(true)
     setSaved(true)
+    if (stage === 'delivery') saveToHistory()
     } catch { showPdfError('No se pudo generar el PDF. Inténtalo nuevamente.') }
     finally { setGenerating(false) }
   }
@@ -401,7 +402,7 @@ export default function App() {
         {contract.deliverySignature && <img src={contract.deliverySignature} alt="Firma del cliente" style={{display:'block',width:'100%',maxWidth:420,height:110,objectFit:'contain',border:'1px solid #e3eaf2',borderRadius:9,background:'#fff'}}/>}
         <button type="button" className="secondary-button signature-open" onClick={() => { setSignatureDraft(contract.deliverySignature); setShowSignatureModal(true) }}>{contract.deliverySignature ? 'Volver a firmar' : 'Capturar firma del cliente'}</button>
         
-        <div className="contract-actions"><button className="secondary-button" onClick={startNewContract}><Plus size={17}/> Crear nuevo contrato</button><button className="primary-button" onClick={() => generatePdf('delivery')} disabled={!inflatables.length || !contract.deliveryConfirmed || generating}><CheckCircle2 size={17}/> Descargar constancia de entrega</button><button className="secondary-button" onClick={saveToHistory} disabled={!contract.deliveryConfirmed}><Wallet size={17}/> Guardar entrega en historial</button></div>
+        <div className="contract-actions"><button className="secondary-button" onClick={startNewContract}><Plus size={17}/> Crear nuevo contrato</button><button className="primary-button" onClick={() => generatePdf('delivery')} disabled={!inflatables.length || !contract.deliveryConfirmed || generating}><CheckCircle2 size={17}/> Descargar constancia de entrega</button></div>
         {generating && <div className="download-status"><span className="spinner"/> Preparando y descargando PDF…</div>}
         {saved && !generating && <div className="success-message"><CheckCircle2 size={18}/> PDF generado. Revisa tus descargas.</div>}
       </section>}
