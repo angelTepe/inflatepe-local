@@ -1,4 +1,4 @@
-const CACHE_NAME = 'inflatepe-local-v1'
+const CACHE_NAME = 'inflatepe-local-v2'
 const APP_BASE = new URL('./', self.location.href)
 const APP_SHELL = [
   APP_BASE.href,
