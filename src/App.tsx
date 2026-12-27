@@ -4,7 +4,7 @@ import { jsPDF } from 'jspdf'
 import { FileText, ImagePlus, Plus, Trash2, Waves, PenLine, Download, ChevronRight, ArrowLeft, Camera, Eraser, CheckCircle2 } from 'lucide-react'
 
 type Inflatable = { id: string; name: string; photo?: string }
-type SavedDraft = { inflatables: Inflatable[] }
+type SavedDraft = { inflatables: Inflatable[] }\ntype ContractDraft = { selected: string; client: string; date: string; address: string; accessories: string; notes: string; ineFront: string; ineBack: string; signature: string }
 const DB_NAME = 'inflatepe-local'
 const STORE = 'workspace'
 
@@ -24,7 +24,7 @@ async function readInflatables(): Promise<Inflatable[]> {
     request.onerror = () => reject(request.error)
   })
 }
-async function writeInflatables(items: Inflatable[]) {
+async function readContractDraft(): Promise<ContractDraft | undefined> {\n  const db = await openDatabase()\n  return new Promise((resolve, reject) => {\n    const request = db.transaction(STORE, 'readonly').objectStore(STORE).get('contract')\n    request.onsuccess = () => resolve(request.result as ContractDraft | undefined)\n    request.onerror = () => reject(request.error)\n  })\n}\nasync function writeContractDraft(draft: ContractDraft) {\n  const db = await openDatabase()\n  return new Promise<void>((resolve, reject) => {\n    const tx = db.transaction(STORE, 'readwrite')\n    tx.objectStore(STORE).put(draft, 'contract')\n    tx.oncomplete = () => resolve()\n    tx.onerror = () => reject(tx.error)\n  })\n}\nasync function writeInflatables(items: Inflatable[]) {
   const db = await openDatabase()
   return new Promise<void>((resolve, reject) => {
     const tx = db.transaction(STORE, 'readwrite')
@@ -106,9 +106,9 @@ export default function App() {
   const [ineBack, setIneBack] = useState('')
   const [signature, setSignature] = useState('')
   const [saved, setSaved] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState('')\n  const [draftLoaded, setDraftLoaded] = useState(false)
 
-  useEffect(() => { readInflatables().then(setInflatables).catch(() => setError('No se pudo abrir el almacenamiento local.')) }, [])
+  useEffect(() => {\n    Promise.all([readInflatables(), readContractDraft()]).then(([items, draft]) => {\n      setInflatables(items)\n      if (draft) { setSelected(draft.selected); setClient(draft.client); setDate(draft.date); setAddress(draft.address); setAccessories(draft.accessories); setNotes(draft.notes); setIneFront(draft.ineFront); setIneBack(draft.ineBack); setSignature(draft.signature) }\n      setDraftLoaded(true)\n    }).catch(() => setError('No se pudo abrir el almacenamiento local.'))\n  }, [])\n  useEffect(() => {\n    if (!draftLoaded) return\n    const draft: ContractDraft = { selected, client, date, address, accessories, notes, ineFront, ineBack, signature }\n    writeContractDraft(draft).catch(() => setError('No se pudo guardar el borrador local.'))\n  }, [draftLoaded, selected, client, date, address, accessories, notes, ineFront, ineBack, signature])
   async function persist(items: Inflatable[]) {
     setInflatables(items)
     try { await writeInflatables(items) } catch { setError('No se pudo guardar. Revisa el espacio disponible en tu dispositivo.') }
@@ -198,7 +198,7 @@ export default function App() {
           <label className="wide">Accesorios que se dejan<textarea value={accessories} onChange={e => setAccessories(e.target.value)} placeholder="Ej. extensión eléctrica, lona, tapete..." rows={3}/></label>
           <label className="wide">Observaciones<textarea value={notes} onChange={e => setNotes(e.target.value)} placeholder="Detalles adicionales (opcional)" rows={2}/></label>
         </div>
-        <div className="section-divider"><h3>Identificación del cliente</h3><p>Fotografía del INE por ambos lados (opcional).</p></div>
+        <div className="section-divider"><h3>Identificación del cliente</h3><p>Fotografía del INE por ambos lados (opcional). Se conserva localmente en este dispositivo.</p></div>
         <div className="upload-grid">
           <label className="upload-card"><Camera size={21}/><strong>INE · Frente</strong><span>{ineFront ? 'Imagen agregada · tocar para cambiar' : 'Tomar foto o elegir archivo'}</span><input type="file" accept="image/*" capture="environment" onChange={e => chooseIne(e.target.files?.[0], setIneFront)}/>{ineFront && <img src={ineFront} alt="INE frente"/>}</label>
           <label className="upload-card"><Camera size={21}/><strong>INE · Reverso</strong><span>{ineBack ? 'Imagen agregada · tocar para cambiar' : 'Tomar foto o elegir archivo'}</span><input type="file" accept="image/*" capture="environment" onChange={e => chooseIne(e.target.files?.[0], setIneBack)}/>{ineBack && <img src={ineBack} alt="INE reverso"/>}</label>
