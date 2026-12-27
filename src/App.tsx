@@ -341,7 +341,7 @@ export default function App() {
         </section>
       </section> : <section className="panel contract-panel">
         <div className="contract-top-actions"><div><span className="eyebrow">GESTIÓN DE RENTAS</span><strong>{activePendingId ? 'Editando contrato pendiente' : 'Nuevo contrato'}</strong></div><button type="button" className="secondary-button" onClick={startNewContract}><Plus size={16}/> Limpiar formulario / Crear nuevo contrato</button></div>
-        {pending.length > 0 && <div className="pending-strip"><div className="pending-strip-heading"><strong>Contratos pendientes de entrega ({pending.length})</strong><span>Abre uno para completar su entrega.</span></div>{pending.map(record => <article className="pending-row" key={record.id}><div><strong>{record.data.client}</strong><span>{inflatables.find(item => item.id === record.data.selected)?.name || 'Inflable'} · {dateText(record.data.startAt.slice(0,10))}</span></div><button className="secondary-button" onClick={() => openPending(record)}>Registrar entrega</button></article>)}</div>}
+        {pending.length > 0 && <div className="pending-strip"><div className="pending-strip-heading"><strong>Pendientes de entrega ({pending.length})</strong><span>Selecciona un contrato para continuar con su entrega.</span></div><label className="pending-select-label">Contratos pendientes<select value="" onChange={event => { const record = pending.find(item => item.id === event.target.value); if (record) openPending(record) }}><option value="">Selecciona inflable · cliente · fecha</option>{pending.map(record => <option key={record.id} value={record.id}>{inflatables.find(item => item.id === record.data.selected)?.name || 'Inflable'} · {record.data.client || 'Sin cliente'} · {dateText((record.data.startAt || record.createdAt).slice(0,10))}</option>)}</select></label></div>}
         <div className="panel-title"><div className="panel-icon"><FileText size={19}/></div><div><h2>Datos del contrato</h2><p>Primero genera el contrato. Cuando lo entregues, registra la evidencia y firma.</p></div></div>
         <div className="form-grid">
           <label className="wide">Inflable contratado<select value={contract.selected} onChange={e => update('selected', e.target.value)}><option value="">Selecciona un inflable</option>{inflatables.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
@@ -363,17 +363,12 @@ export default function App() {
           <button className="secondary-button" onClick={() => setShowPaymentsModal(true)}><Wallet size={16}/> {contract.payments.length ? 'Administrar pagos' : 'Agregar pago'}</button>
         </div>
         <div className="balance-card"><div><span>Total</span><strong>{currency(total)}</strong></div><div><span>Pagado</span><strong>{currency(paid)}</strong></div><div><span>Saldo pendiente</span><strong className={balance > 0 ? 'balance-due' : 'balance-clear'}>{currency(balance)}</strong></div></div>
-        <div className="section-divider"><h3><Truck size={15}/> Constancia de entrega</h3><p>Completa esta sección cuando el inflable ya esté instalado y entregado.</p></div>
-        <label className="delivery-check"><input type="checkbox" checked={contract.deliveryConfirmed} onChange={e => update('deliveryConfirmed', e.target.checked)}/> Confirmo que el inflable fue entregado al cliente</label>
-        <div className="form-grid">
-          <label className="wide">Accesorios entregados<textarea value={contract.deliveredAccessories} onChange={e => update('deliveredAccessories', e.target.value)} placeholder="Confirma qué accesorios se dejaron..." rows={2}/></label>
-          <label className="wide">Estado del inflable y observaciones de entrega<textarea value={contract.deliveryNotes} onChange={e => update('deliveryNotes', e.target.value)} placeholder="Estado al entregar, evidencia o detalles..." rows={2}/></label>
-        </div>
+        
         <div className="section-divider"><h3>Fotografía de evidencia</h3><p>Agrega una foto del inflable ya instalado en el domicilio del cliente.</p></div>
         <label className="upload-card"><Camera size={21}/><strong>{contract.deliveryPhoto ? 'Cambiar foto de instalación' : 'Agregar foto del inflable instalado'}</strong><span>Tomar foto o elegir una imagen del dispositivo.</span><input type="file" accept="image/*" capture="environment" onChange={e => chooseImage(e.target.files?.[0], value => update('deliveryPhoto', value), 1400)}/>{contract.deliveryPhoto && <img src={contract.deliveryPhoto} alt="Inflable instalado en el evento"/>}</label>
         {contract.deliveryPhoto && <button className="quiet-button" onClick={() => update('deliveryPhoto', '')}>Quitar fotografía</button>}
         <div className="section-divider"><h3><ShieldCheck size={15}/> Firma de recepción</h3><p>La firma se solicita únicamente al momento de entregar el inflable.</p></div>
-        {contract.deliverySignature && <div className="signature-confirmed"><CheckCircle2 size={16}/> Firma de recepción guardada.</div>}
+        <SignaturePad value={contract.deliverySignature} onChange={value => update('deliverySignature', value)} label="Firma del cliente al recibir el inflable"/>
         <div className="section-divider"><h3>Identificación del cliente (opcional)</h3><p>Las imágenes quedan en este dispositivo y no se agregan al PDF generado.</p></div>
         <div className="upload-grid">
           <label className="upload-card"><Camera size={21}/><strong>INE · Frente</strong><span>{contract.ineFront ? 'Imagen agregada · tocar para cambiar' : 'Tomar foto o elegir archivo'}</span><input type="file" accept="image/*" capture="environment" onChange={e => chooseImage(e.target.files?.[0], value => update('ineFront', value))}/>{contract.ineFront && <img src={contract.ineFront} alt="INE frente"/>}</label>
@@ -385,7 +380,7 @@ export default function App() {
           <label className="wide">Accesorios entregados<textarea value={contract.deliveredAccessories} onChange={e => update('deliveredAccessories', e.target.value)} placeholder="Confirma qué accesorios se dejaron..." rows={2}/></label>
           <label className="wide">Estado del inflable y observaciones de entrega<textarea value={contract.deliveryNotes} onChange={e => update('deliveryNotes', e.target.value)} placeholder="Estado al entregar, evidencia o detalles..." rows={2}/></label>
         </div>
-        <SignaturePad value={contract.deliverySignature} onChange={value => update('deliverySignature', value)} label="Firma del cliente al recibir el inflable"/>
+        
         <div className="contract-actions"><button className="secondary-button" onClick={startNewContract}><Plus size={17}/> Crear nuevo contrato</button><button className="primary-button" onClick={() => generatePdf('contract')} disabled={!inflatables.length || generating}><Download size={17}/> Descargar contrato PDF</button><button className="primary-button" onClick={() => generatePdf('delivery')} disabled={!inflatables.length || !contract.deliveryConfirmed || generating}><CheckCircle2 size={17}/> Descargar constancia de entrega</button><button className="secondary-button" onClick={saveToHistory} disabled={!contract.deliveryConfirmed}><Wallet size={17}/> Guardar entrega en historial</button></div>
         {generating && <div className="download-status"><span className="spinner"/> Preparando y descargando PDF…</div>}
         {saved && !generating && <div className="success-message"><CheckCircle2 size={18}/> PDF generado. Revisa tus descargas.</div>}
