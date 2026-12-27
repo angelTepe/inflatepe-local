@@ -156,7 +156,7 @@ export default function App() {
     if (paid > total) { setError('Los pagos registrados superan el total del servicio. Revisa los importes.'); return }
     setError('')
     const pdf = new jsPDF({ unit: 'mm', format: 'a4' })
-    const left = 15, right = 195
+    const left = 15
     let y = 18
     const ensure = (height: number) => { if (y + height > 278) { pdf.addPage(); y = 18; header(true) } }
     const header = (continued = false) => {
