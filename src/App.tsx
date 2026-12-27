@@ -227,7 +227,7 @@ export default function App() {
   }
   function exportBackup() {
     const exportedAt = new Date()
-    const stamp = exportedAt.toLocaleDateString('es-MX').replace(/\\//g, '-')
+    const stamp = exportedAt.toLocaleDateString('es-MX').replace(/\//g, '-')
     const backup = { app: 'InflaTEpe Local', version: 2, exportedAt: exportedAt.toISOString(), business, inflatables, history, pending, draft: contract }
     const jsonName = 'Respaldo_InflaTEpe_' + stamp + '.json'
     const jsonBlob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' })
