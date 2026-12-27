@@ -28,6 +28,8 @@ jobs:
         run: npm install
       - name: Build
         run: npm run build
+      - name: Verify PWA files
+        run: test -f dist/manifest.webmanifest && test -f dist/sw.js && test -f dist/icon.svg
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
