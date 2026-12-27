@@ -402,7 +402,7 @@ export default function App() {
         {contract.deliverySignature && <img src={contract.deliverySignature} alt="Firma del cliente" style={{display:'block',width:'100%',maxWidth:420,height:110,objectFit:'contain',border:'1px solid #e3eaf2',borderRadius:9,background:'#fff'}}/>}
         <button type="button" className="secondary-button signature-open" onClick={() => { setSignatureDraft(contract.deliverySignature); setShowSignatureModal(true) }}>{contract.deliverySignature ? 'Volver a firmar' : 'Capturar firma del cliente'}</button>
         
-        <div className="contract-actions"><button className="secondary-button" onClick={startNewContract}><Plus size={17}/> Crear nuevo contrato</button><button className="primary-button" onClick={() => generatePdf('delivery')} disabled={!inflatables.length || !contract.deliveryConfirmed || generating}><CheckCircle2 size={17}/> Descargar constancia de entrega</button><button className="secondary-button" onClick={saveToHistory} disabled={!contract.deliveryConfirmed}><Wallet size={17}/> Guardar entrega en historial</button></div>
+        <div className="contract-actions"><button className="secondary-button" onClick={startNewContract}><Plus size={17}/> Crear nuevo contrato</button><button className="primary-button" onClick={() => generatePdf('delivery')} disabled={!inflatables.length || !contract.deliveryConfirmed || generating}><CheckCircle2 size={17}/> Descargar constancia de entrega</button></div>
         {generating && <div className="download-status"><span className="spinner"/> Preparando y descargando PDF…</div>}
         {saved && !generating && <div className="success-message"><CheckCircle2 size={18}/> PDF generado. Revisa tus descargas.</div>}
       </section>}
