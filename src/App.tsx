@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, PointerEvent } from 'react'
 import { jsPDF } from 'jspdf'
-import { FileText, ImagePlus, Plus, Trash2, Waves, Download, ChevronRight, Camera, Eraser, CheckCircle2, Building2, Wallet, Truck, ShieldCheck } from 'lucide-react'
+import { FileText, ImagePlus, Plus, Trash2, Waves, Download, ChevronRight, Camera, Eraser, CheckCircle2, Building2, Wallet, Truck, ShieldCheck, HelpCircle, Heart, Copy, X } from 'lucide-react'
 
 type Inflatable = { id: string; name: string; photo?: string }
 type BusinessProfile = { name: string; logo: string }
@@ -104,7 +104,7 @@ const dateFile = (value: string) => value ? value.slice(8, 10) + value.slice(5, 
 const dateText = (value: string) => value ? new Date(value + 'T12:00:00').toLocaleDateString('es-MX') : 'No especificada'
 
 export default function App() {
-  const [page, setPage] = useState<'home' | 'inflatables' | 'contract' | 'history'>('home')
+  const [page, setPage] = useState<'home' | 'inflatables' | 'contract' | 'history' | 'help'>('home')
   const [inflatables, setInflatables] = useState<Inflatable[]>([])
   const [business, setBusiness] = useState<BusinessProfile>({ name: '', logo: '' })
   const [name, setName] = useState('')
@@ -123,9 +123,12 @@ export default function App() {
   const [backupSummaryName, setBackupSummaryName] = useState('')
   const [backupDownloadUrl, setBackupDownloadUrl] = useState('')
   const [backupSummaryUrl, setBackupSummaryUrl] = useState('')
+  const [showDonationModal, setShowDonationModal] = useState(false)
+  const [copiedDonationField, setCopiedDonationField] = useState('')
   const [signatureDraft, setSignatureDraft] = useState('')
   const [error, setError] = useState('')
   function showPdfError(message: string) { setError(message); setShowPdfErrorModal(true) }
+  async function copyDonationValue(field: string, value: string) { try { await navigator.clipboard.writeText(value); setCopiedDonationField(field); window.setTimeout(() => setCopiedDonationField(''), 2200) } catch { setError('No se pudo copiar automáticamente. Mantén presionado el dato para copiarlo.') } }
   const [loaded, setLoaded] = useState(false)
   const [history, setHistory] = useState<SavedContract[]>([])
   const [pending, setPending] = useState<SavedContract[]>([])
@@ -380,12 +383,13 @@ export default function App() {
       <div className="local-pill"><span/> Guardado en este dispositivo</div>
     </header>
     <main className="app-main">
-      <div className="page-heading"><div><p className="eyebrow">HERRAMIENTA PARA RENTADORES</p><h1>{page === 'home' ? 'Mi negocio' : page === 'inflatables' ? 'Mis inflables' : page === 'history' ? 'Historial de contratos' : 'Generar contrato'}</h1><p className="subheading">{page === 'home' ? 'Configura la información que aparecerá en tus contratos.' : page === 'inflatables' ? 'Registra los inflables que utilizas en tus rentas.' : page === 'history' ? 'Consulta, recupera y respalda tus rentas guardadas.' : 'Prepara el contrato y registra la entrega cuando corresponda.'}</p></div></div>
+      <div className="page-heading"><div><p className="eyebrow">HERRAMIENTA PARA RENTADORES</p><h1>{page === 'home' ? 'Mi negocio' : page === 'inflatables' ? 'Mis inflables' : page === 'history' ? 'Historial de contratos' : page === 'help' ? 'Ayuda y guía de uso' : 'Generar contrato'}</h1><p className="subheading">{page === 'home' ? 'Configura la información que aparecerá en tus contratos.' : page === 'inflatables' ? 'Registra los inflables que utilizas en tus rentas.' : page === 'history' ? 'Consulta, recupera y respalda tus rentas guardadas.' : page === 'help' ? 'Aprende a utilizar InflaTEpe Local paso a paso.' : 'Prepara el contrato y registra la entrega cuando corresponda.'}</p></div></div>
       <nav className="tabs">
         <button className={page === 'home' ? 'tab active' : 'tab'} onClick={() => setPage('home')}><Building2 size={17}/> Mi negocio</button>
         <button className={page === 'inflatables' ? 'tab active' : 'tab'} onClick={() => setPage('inflatables')}><ImagePlus size={17}/> Mis inflables</button>
         <button className={page === 'contract' ? 'tab active' : 'tab'} onClick={() => setPage('contract')}><FileText size={17}/> Contratos</button>
         <button className={page === 'history' ? 'tab active' : 'tab'} onClick={() => setPage('history')}><Wallet size={17}/> Historial</button>
+        <button className={page === 'help' ? 'tab active' : 'tab'} onClick={() => setPage('help')}><HelpCircle size={17}/> Ayuda</button>
       </nav>
       {error && !showPdfErrorModal && <div className="error-message">{error}<button onClick={() => setError('')} aria-label="Cerrar">×</button></div>}
       {page === 'help' ? <section className="panel contract-panel help-panel">
