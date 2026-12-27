@@ -379,7 +379,7 @@ export default function App() {
 
   return <div className="local-app">
     <header className="app-header">
-      <div className="brand"><div className="brand-symbol">{business.logo ? <img src={business.logo} alt="Logotipo"/> : <Waves size={22}/>}</div><div><strong>{business.name.trim() || 'Mi negocio'}</strong><small>INFLATEPE LOCAL · OFFLINE</small></div></div>
+      <div className="brand"><div className="brand-symbol">{business.logo ? <img src={business.logo} alt="Logotipo"/> : <Waves size={22}/>}</div><div><strong>{business.name.trim() || 'Mi negocio'}</strong><small>HERRAMIENTA LOCAL · OFFLINE</small></div></div>
       <div className="local-pill"><span/> Guardado en este dispositivo</div>
     </header>
     <main className="app-main">
