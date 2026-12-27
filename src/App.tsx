@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, PointerEvent } from 'react'
 import { jsPDF } from 'jspdf'
-import { FileText, ImagePlus, Plus, Trash2, Waves, PenLine, Download, ChevronRight, ArrowLeft, Camera, Eraser, CheckCircle2 } from 'lucide-react'
+import { FileText, ImagePlus, Plus, Trash2, Waves, Download, ChevronRight, ArrowLeft, Camera, Eraser, CheckCircle2 } from 'lucide-react'
 
 type Inflatable = { id: string; name: string; photo?: string }
 type SavedDraft = { inflatables: Inflatable[] }
