@@ -1,4 +1,4 @@
-const CACHE_NAME = 'inflatepe-local-v2'
+const CACHE_NAME = 'inflatepe-local-v3'
 const APP_BASE = new URL('./', self.location.href)
 const APP_SHELL = [
   APP_BASE.href,
@@ -27,6 +27,23 @@ self.addEventListener('fetch', event => {
   const request = event.request
   if (request.method !== 'GET' || new URL(request.url).origin !== self.location.origin) return
 
+  // Always try the published app first for page navigations so users receive updates.
+  // Keep the cached app shell as an offline fallback.
+  if (request.mode === 'navigate') {
+    event.respondWith(
+      fetch(request)
+        .then(response => {
+          if (response.ok) {
+            const copy = response.clone()
+            caches.open(CACHE_NAME).then(cache => cache.put(request, copy))
+          }
+          return response
+        })
+        .catch(() => caches.match(new URL('index.html', APP_BASE).href))
+    )
+    return
+  }
+
   event.respondWith(
     caches.match(request).then(cached => {
       if (cached) return cached
@@ -37,7 +54,6 @@ self.addEventListener('fetch', event => {
         }
         return response
       }).catch(() => {
-        if (request.mode === 'navigate') return caches.match(new URL('index.html', APP_BASE).href)
         throw new Error('Recurso no disponible sin conexión')
       })
     })
