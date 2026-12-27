@@ -14,3 +14,32 @@
 
 /* Confirmación clara de descarga del PDF */
 .pdf-success-modal{width:min(100%,480px)}.pdf-success-icon{width:52px;height:52px;display:grid;place-items:center;margin:0 auto 13px;border-radius:50%;background:#eaf8ef;color:#2e9657}.pdf-success-heading{align-items:center}.pdf-success-heading h2{text-align:left}.download-file-name{display:flex;align-items:center;gap:10px;padding:13px;border:1px solid #dce9f6;border-radius:10px;background:#f7fbff;color:#315879;font-size:12px;font-weight:700;overflow-wrap:anywhere}.download-file-name svg{flex:none;color:#2878d0}.pdf-success-hint{font-size:11px;line-height:1.55;color:#718096;margin:13px 0 0}.pdf-success-actions a{text-decoration:none}.pdf-success-actions a:first-child{background:#edf4fc;color:#2868a8}.pdf-success-actions a:last-child{color:#fff}@media(max-width:600px){.pdf-success-actions{flex-direction:column-reverse}.pdf-success-actions a{width:100%}}
+
+
+/* Ayuda y donaciones */
+.help-panel { gap: 18px; }
+.help-callout, .help-warning { padding: 16px 18px; border-radius: 14px; background: #eef6ff; border: 1px solid #d8e8f8; color: #25486b; }
+.help-callout p, .help-warning p { margin: 7px 0 0; line-height: 1.6; }
+.help-section { padding: 4px 0 14px; border-bottom: 1px solid #e8edf3; }
+.help-section h3 { margin: 0 0 10px; color: #234c75; font-size: 1.04rem; }
+.help-section ol, .help-section ul { margin: 0; padding-left: 22px; line-height: 1.75; }
+.help-section li { padding: 2px 0; }
+.help-section p { line-height: 1.6; color: #536579; }
+.help-section details { padding: 12px 14px; border: 1px solid #e4ebf2; border-radius: 10px; margin: 8px 0; }
+.help-section summary { cursor: pointer; font-weight: 650; color: #294e72; }
+.help-section details p { margin: 9px 0 0; }
+.help-donation-card { display: flex; align-items: flex-start; gap: 14px; padding: 18px; border-radius: 16px; background: linear-gradient(135deg,#edf6ff,#f7f4ff); border: 1px solid #dce8f5; }
+.help-donation-card h3 { margin: 0 0 7px; color: #234c75; }
+.help-donation-card p { margin: 0 0 14px; line-height: 1.6; color: #52677c; }
+.donation-heart { display: grid; place-items: center; flex: 0 0 44px; width: 44px; height: 44px; border-radius: 13px; color: #2463a0; background: #fff; }
+.footer-donation-button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 9px 13px; border: 1px solid #cbdcf0; border-radius: 999px; background: #eef6ff; color: #24547f; font-weight: 650; cursor: pointer; }
+.donation-modal { max-width: 480px; }
+.donation-thanks { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 16px; margin: 12px 0; border-radius: 13px; color: #28577e; background: #eff7ff; text-align: center; }
+.donation-thanks span { color: #65788b; font-size: .88rem; }
+.donation-account { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; align-items: center; padding: 13px 0; border-bottom: 1px solid #e8edf2; }
+.donation-account > span { grid-column: 1 / -1; color: #718195; font-size: .82rem; }
+.donation-account strong { overflow-wrap: anywhere; color: #243f5b; }
+.donation-account button { display: inline-flex; align-items: center; gap: 6px; border: 1px solid #d5e0eb; border-radius: 9px; background: #f7faff; padding: 8px 10px; color: #28577e; cursor: pointer; }
+.donation-account-number { font-variant-numeric: tabular-nums; letter-spacing: .3px; }
+.donation-security-note { color: #718195; font-size: .82rem; line-height: 1.5; margin: 13px 0; }
+@media (max-width: 560px) { .help-donation-card { flex-direction: column; } .footer-donation-button { width: 100%; } .donation-account { grid-template-columns: minmax(0,1fr) auto; } .donation-account-number { font-size: .9rem; } }
