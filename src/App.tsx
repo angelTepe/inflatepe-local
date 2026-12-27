@@ -112,8 +112,6 @@ export default function App() {
   const [contract, setContract] = useState<ContractDraft>(emptyContract())
   const [saved, setSaved] = useState(false)
   const [generating, setGenerating] = useState(false)
-  const [showSignatureModal, setShowSignatureModal] = useState(false)
-  const [signatureDraft, setSignatureDraft] = useState('')
   const [showPaymentsModal, setShowPaymentsModal] = useState(false)
   const [error, setError] = useState('')
   const [loaded, setLoaded] = useState(false)
@@ -144,6 +142,10 @@ export default function App() {
   useEffect(() => { if (loaded) writeValue('business', business).catch(() => setError('No se pudo guardar el perfil del negocio.')) }, [loaded, business])
   useEffect(() => { if (loaded) writeValue('contracts', history).catch(() => setError('No se pudo guardar el historial local.')) }, [loaded, history])
   useEffect(() => { if (loaded) writeValue('pendingContracts', pending).catch(() => setError('No se pudieron guardar los contratos pendientes.')) }, [loaded, pending])
+  useEffect(() => {
+    if (!loaded || !activePendingId) return
+    setPending(old => old.map(record => record.id === activePendingId ? { ...record, updatedAt: new Date().toISOString(), data: structuredClone(contract) } : record))
+  }, [loaded, activePendingId, contract])
   useEffect(() => {
     if (navigator.storage?.estimate) navigator.storage.estimate().then(info => setStorageInfo('Uso aproximado: ' + ((info.usage ?? 0) / 1024 / 1024).toFixed(1) + ' MB')).catch(() => {})
     navigator.storage?.persist?.().catch(() => {})
@@ -181,10 +183,9 @@ export default function App() {
     setActivePendingId(id)
   }
   function startNewContract() {
+    if (isValidContract(contract) && !confirm('El contrato actual quedará guardado en Pendientes. ¿Crear uno nuevo?')) return
     if (isValidContract(contract) && !contract.deliveryConfirmed) savePendingSnapshot()
-    if (!isValidContract(contract) || confirm('El contrato actual quedará guardado en Pendientes. ¿Crear uno nuevo?')) {
-      setContract(emptyContract()); setActivePendingId(null); setSaved(false); setError(''); setPage('contract')
-    }
+    setContract(emptyContract()); setActivePendingId(null); setSaved(false); setError(''); setPage('contract')
   }
   function saveToHistory() {
     if (!isValidContract(contract)) { setError('Completa el inflable, el cliente y el precio total.'); return }
