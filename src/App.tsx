@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import type { FormEvent, PointerEvent } from 'react'
 import { jsPDF } from 'jspdf'
 import { FileText, ImagePlus, Plus, Trash2, Waves, PenLine, Download, ChevronRight, ArrowLeft, Camera, Eraser, CheckCircle2 } from 'lucide-react'
 
@@ -57,7 +58,7 @@ function compressImage(data: string, maxWidth = 1600): Promise<string> {
 function SignaturePad({ onChange }: { onChange: (value: string) => void }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const drawing = useRef(false)
-  const point = (event: React.PointerEvent<HTMLCanvasElement>) => {
+  const point = (event: PointerEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current!
     const rect = canvas.getBoundingClientRect()
     return { x: (event.clientX - rect.left) * canvas.width / rect.width, y: (event.clientY - rect.top) * canvas.height / rect.height }
@@ -112,7 +113,7 @@ export default function App() {
     setInflatables(items)
     try { await writeInflatables(items) } catch { setError('No se pudo guardar. Revisa el espacio disponible en tu dispositivo.') }
   }
-  async function addInflatable(event: React.FormEvent) {
+  async function addInflatable(event: FormEvent) {
     event.preventDefault()
     if (!name.trim()) return
     await persist([...inflatables, { id: crypto.randomUUID(), name: name.trim(), photo }])
