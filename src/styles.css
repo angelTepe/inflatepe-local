@@ -76,3 +76,5 @@
     background: #f0f6fd;
   }
 }
+
+.photo-field{display:flex;flex-direction:column;gap:8px;min-width:0}.photo-field-actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:4px 0 12px}.photo-thumb-button{display:inline-flex;align-items:center;gap:8px;padding:7px 10px;border:1px solid #dce6f0;border-radius:9px;background:#f8fbff;color:#2868a8;font-size:11px;font-weight:700}.photo-thumb-button img{width:64px;height:54px;object-fit:contain;border-radius:6px;background:#fff}.image-preview-modal{width:min(100%,820px)}.image-preview-large{display:block;width:100%;max-height:65vh;object-fit:contain;border-radius:10px;background:#f4f7fb}@media(max-width:600px){.photo-field-actions{align-items:stretch;flex-direction:column}.photo-field-actions>*{width:100%;justify-content:center}.image-preview-modal .modal-actions{flex-direction:column-reverse}.image-preview-modal .modal-actions button{width:100%}}
